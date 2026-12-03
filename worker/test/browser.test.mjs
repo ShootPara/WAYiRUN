@@ -80,22 +80,12 @@ test("browser publication mutation requires cookie, same-origin CSRF and expecte
  assert.equal((await call(mf,path,"PUT",{...body,expectedRevision:1,owner},{...cookie,Origin:origin,"X-WAYIRUN-Request":"1"})).status,400);
 });
 
-test("browser coaching history is private and read-only, includes retained text and excludes credentials",async t=>{
- const {mf,db}=await runtime(t),access=await login(mf,"coaching-alice"),other=await login(mf,"coaching-bob");
- const owner=(await (await call(mf,"/api/account","GET",undefined,bearer(access))).json()).account.id;
- const id=crypto.randomUUID(),operation=crypto.randomUUID();
- await db.prepare("INSERT INTO run_uploads VALUES (?,?,?,'{}',?,1,1,10000,2)").bind(owner,id,operation,"a".repeat(64)).run();
- await db.prepare("INSERT INTO coaching_jobs (owner_id,run_id,operation_id,state,key_revision,token_hash,message,created_at,updated_at) VALUES (?,?,?,'failed','private-key-revision','private-session-hash','Saved recap even without speech',1,2)").bind(owner,id,crypto.randomUUID()).run();
- const path=`/web-api/coaching-history/${id}`,cookie={Cookie:`__Host-wayirun=${access}`};
- const response=await call(mf,path,"GET",undefined,cookie);assert.equal(response.status,200);const text=await response.text();
- assert.equal(JSON.parse(text).coaching.message,"Saved recap even without speech");assert.ok(!text.includes("private-key")&&!text.includes("private-session"));
- assert.match(response.headers.get("Content-Security-Policy"),/media-src 'self' blob:/);
- assert.equal((await call(mf,path,"GET",undefined,{Cookie:`__Host-wayirun=${other}`})).status,404);
- assert.equal((await call(mf,path,"POST",{},cookie)).status,405);
- assert.equal((await call(mf,`/web-api/coaching/${id}`,"POST",{},cookie)).status,404);
- assert.equal((await call(mf,path+"?owner=another","GET",undefined,cookie)).status,400);
- assert.equal((await call(mf,path,"GET",undefined,{...cookie,Origin:"https://other.example"})).status,403);
- assert.equal((await call(mf,path)).status,401);
+test("retired coaching and key APIs are unavailable to old clients", async t => {
+ const {mf}=await runtime(t);
+ const id="00000000-0000-4000-8000-000000000001";
+ for (const [path,method] of [[`/api/coaching/${id}`,"POST"],[`/api/coaching/${id}/audio`,"GET"],[`/api/coaching-history/${id}`,"GET"],["/api/account/openai-key","PUT"],[`/web-api/coaching-history/${id}`,"GET"]]) {
+   assert.equal((await call(mf,path,method)).status,404);
+ }
 });
 
 test("route assets are local and CSP no longer permits map tiles", async t => {

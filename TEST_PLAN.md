@@ -47,7 +47,8 @@ Changes should add or select coverage for the affected contract, including as ap
 - Run-controller accounting, pause/recovery, goals and split behavior.
 - Auto-pause evidence timing and stale-callback rejection.
 - Room migrations, ownership and synchronization queues.
-- Coaching durability and paid-attempt idempotency.
+- Front-first capture, bright route pixels in the rendered JPEG, and a signed in-place update with a retained run.
+- Retired provider and key endpoints return an error to previous clients.
 - Photo, weather, publication and deletion reconciliation.
 - Browser privacy, export completeness and authorization isolation.
 - Environment and deployment guards.

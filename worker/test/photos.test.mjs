@@ -3,10 +3,6 @@ import assert from "node:assert/strict";
 import {randomBytes,randomUUID,createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {Miniflare,convertV4MiniflareOptions} from "miniflare";
-import {handleCoaching} from "../build/coaching-jobs.js";
-import {handleCoachingHistory} from "../build/coaching-history.js";
-import {sealKey} from "../build/account-key.js";
-import {CoachingProviderError} from "../build/coaching-provider.js";
 const sha=x=>createHash("sha256").update(x).digest("hex");
 async function runtime(t,legacy=false) {
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:"export default {fetch(){return new Response('test')}}",compatibilityDate:"2026-02-17",d1Databases:["DB"]}));
@@ -22,14 +18,12 @@ async function runtime(t,legacy=false) {
   await db.batch(sql.split(";").map(x=>x.trim()).filter(Boolean).map(x=>db.prepare(x)));}};
  if(!legacy)await migrate();
  const limiter={limit:async()=>({success:true})};
- const env={DB:db,GOOGLE_WEB_CLIENT_ID:"test.apps.googleusercontent.com",COACHING_KEYRING:JSON.stringify({active:"v1",keys:{v1:randomBytes(32).toString("base64")}}),RUN_RATE_LIMIT:limiter,RUN_TOTAL_LIMIT:limiter};
+ const env={DB:db,GOOGLE_WEB_CLIENT_ID:"test.apps.googleusercontent.com",RUN_RATE_LIMIT:limiter,RUN_TOTAL_LIMIT:limiter};
  const tokens={};
  for(const owner of ["alice","bob"]){
   tokens[owner]=randomBytes(32).toString("hex");
   await db.prepare("INSERT INTO accounts VALUES (?,?,NULL,NULL,1,1)").bind(owner,owner).run();
   await db.prepare("INSERT INTO auth_sessions (token_hash,owner_id,created_at,expires_at) VALUES (?,?,1,?)").bind(sha(tokens[owner]),owner,Math.floor(Date.now()/1000)+3600).run();
-  const sealed=await sealKey(env,owner,`sk-${owner}-${"x".repeat(30)}`);
-  await db.prepare("INSERT INTO openai_keys VALUES (?,?,'PUT',?,?,?,1,1)").bind(owner,randomUUID(),sealed.ciphertext,sealed.nonce,sealed.key_version).run();
  }
  async function add(owner="alice",ended=1000,mode="INDOOR"){
   const id=randomUUID(),operationId=randomUUID(),summary={state:"FINISHED",startedUtcMs:0,endedUtcMs:ended,activeDurationMs:500,distanceMeters:0,mode:"INDOOR",units:"MILES"};
@@ -47,10 +41,7 @@ async function runtime(t,legacy=false) {
   await db.prepare("INSERT INTO run_uploads VALUES (?,?,?,?,?,1,1,10000,2)").bind(owner,id,operationId,manifest,sha(manifest)).run();
   await db.prepare("INSERT INTO run_chunks VALUES (?,?,0,?,?)").bind(owner,id,sha(bytes),Array.from(bytes)).run();return id;
  }
- const calls=[];const provider={countInput:async key=>{calls.push(["count",key]);return 20;},text:async key=>{calls.push(["text",key]);return "Good work.";},speech:async key=>{calls.push(["speech",key]);return new Uint8Array(150000).fill(7);}};
- const call=(id,{owner="alice",method="POST",body={operationId:randomUUID()},headers={},audio=false}={})=>handleCoaching(new Request(`https://test/api/coaching/${id}${audio?"/audio":""}`,{method,
-  headers:{...(owner?{Authorization:`Bearer ${tokens[owner]}`} : {}),...(method==="POST"?{"Content-Type":"application/json"}:{}),...headers},...(method==="POST"?{body:JSON.stringify(body)}:{})}),env,provider);
- return {db,env,tokens,add,provider,calls,call,migrate};
+ return {db,env,tokens,add,migrate};
 }
 
 import {handlePhotos,handlePublicPhoto} from "../build/photos.js";

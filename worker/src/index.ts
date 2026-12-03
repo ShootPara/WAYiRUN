@@ -4,9 +4,6 @@ import {handlePublication,handleShortRun} from "./publication.js";
 import { handleBrowser, browserAssetPaths } from "./browser.js";
 import { handleRuns } from "./runs.js";
 import { handleAuth, type AuthEnv } from "./auth.js";
-import { handleAccountKey } from "./account-key.js";
-import { handleCoaching } from "./coaching-jobs.js";
-import { handleCoachingHistory } from "./coaching-history.js";
 import { resolveEnvironment } from "./environment.js";
 import { enforceWritePolicy } from "./write-policy.js";
 
@@ -14,7 +11,6 @@ export interface Env extends AuthEnv {
   DB: D1Database;
   APP_ENV: string;
   GOOGLE_WEB_CLIENT_ID?: string;
-  COACHING_KEYRING?: string;
   PUBLIC_ORIGIN: string; GOOGLE_ANDROID_CLIENT_ID: string; LOCATION_LOOKUP_URL: string;
   WEATHER_FORECAST_URL: string; WEATHER_ARCHIVE_URL: string; WRITE_MODE: string;
 }
@@ -46,17 +42,11 @@ export default {
     if(path.startsWith("/r/")) return handleShortRun(request,env);
     if(path.startsWith("/p/")) return handlePublicPhoto(request,env);
     if (browserAssetPaths.includes(path) || path.startsWith("/web-api/")) return handleBrowser(request, env);
-    if (path === "/api/account/openai-key") return handleAccountKey(request, env);
-    if (path.startsWith("/api/coaching/")) return handleCoaching(request, env);
-    if (path.startsWith("/api/coaching-history/")) return handleCoachingHistory(request, env);
     if (["/api/auth/challenge", "/api/auth/google", "/api/auth/logout", "/api/account"].includes(path)) {
       return handleAuth(request, env);
     }
     if (path === "/api/run-deletions" || path === "/api/runs" || path.startsWith("/api/runs/") || path === "/api/run-uploads" || path.startsWith("/api/run-uploads/")) {
       return handleRuns(request, env);
-    }
-    if (path === "/api" || path.startsWith("/api/")) {
-      return json({ error: "api_not_available" }, 503, head);
     }
     if (path !== "/healthz" && path !== "/readyz") return json({ error: "not_found" }, 404, head);
     if (request.method !== "GET" && !head) return json({ error: "method_not_allowed" }, 405, false, { Allow: "GET, HEAD" });

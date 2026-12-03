@@ -1,5 +1,5 @@
 import {accessGuard,sessionAccount,reply,type AuthEnv} from "./auth.js";
-import {readVerifiedRun} from "./coaching-context.js";
+import {readVerifiedRun} from "./verified-run.js";
 import {publicRoute} from "./public-route.js";
 import {resolveRunLocation} from "./run-location.js";
 import {publicAccess,readPublication,publicationUrl} from "./publication.js";

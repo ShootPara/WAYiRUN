@@ -54,13 +54,13 @@ class RunScreenTest {
         val awards=listOf(Achievement("one","once",r.snapshot().runId,"First Footprint","First run","2026-09-18"),Achievement("two","once",r.snapshot().runId,"Five Alive","First 5K","2026-09-18"))
         val view=mutableStateOf(TrackingView(r.snapshot(),ready=true,achievements=awards))
         val actions=mutableListOf<String>()
-        compose.setContent { WayirunApp(view.value,{action,_->actions.add(action);if(action==TrackingService.DISMISS_COACHING)view.value=view.value.copy(achievements=emptyList())}) {} }
+        compose.setContent { WayirunApp(view.value,{action,_->actions.add(action);if(action==TrackingService.DISMISS_AWARDS)view.value=view.value.copy(achievements=emptyList())}) {} }
         compose.onNodeWithText("First Footprint").assertExists()
         compose.onNodeWithText("Next",useUnmergedTree=true).performScrollTo().performClick()
         compose.onNodeWithText("Five Alive").assertExists()
         compose.onNodeWithText("Continue to summary").performScrollTo().performClick()
         compose.onNodeWithText("Run saved").assertExists()
-        compose.runOnIdle { assertEquals(listOf(TrackingService.DISMISS_COACHING),actions) }
+        compose.runOnIdle { assertEquals(listOf(TrackingService.DISMISS_AWARDS),actions) }
     }
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @Before fun wake() { compose.activityRule.scenario.onActivity {

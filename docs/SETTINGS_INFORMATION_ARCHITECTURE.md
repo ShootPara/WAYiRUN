@@ -15,9 +15,9 @@ This organization changes presentation only. Existing preference keys, defaults,
 | 🏃 Run Tracking | Auto-pause, countdown, indoor stride value, stride unit | `auto-pause-enabled`, `countdown`, `stride-entry`, `stride-unit` in `local-settings` |
 | 🔊 Audio & Milestones | Announcement master, time channel and interval, distance channel and interval | `announcements-enabled` plus the keys owned by `AnnouncementPreferences` |
 | 📱 Run Display | Miles/kilometers, dark mode | `units`, `dark` in `local-settings` |
-| 📸 After Your Run | Existing finish-choice explanation and weather-provider/license links | Per-finish photo, coaching, and sharing choices remain in the finish flow; no new preference is introduced |
-| 🔗 Connected Services | YouTube Music playlist, Health Connect, OpenAI key | `music-playlist`; existing Health Connect state/workflow; existing account-scoped coaching-key API |
-| ⚙️ Account & App | Google account, cloud synchronization and local-run import, permission actions, notification settings, build information | Existing account/session, Room synchronization state, and Android system settings actions |
+| 📸 After Your Run | Existing finish-choice explanation and weather-provider/license links | Per-finish photo and sharing choices remain in the finish flow; no new preference is introduced |
+| 🔗 Connected Services | YouTube Music playlist and Health Connect | `music-playlist`; existing Health Connect state/workflow |
+| ⚙️ Account & App | Google account, cloud synchronization and local-run import, permission actions, notification settings, build information and release updates | Existing account/session, Room synchronization state, and Android system settings actions |
 
 ## 1.3 Interaction rules
 
@@ -33,4 +33,4 @@ Category headers provide button semantics and expanded/collapsed state. Switches
 
 ## 1.5 Scope boundaries
 
-The Settings screen MUST expose the real current controls without adding conceptual mockup settings. In particular, there is no public-by-default option, GPS fallback selector, pace-display selector, automatic finish-photo option, or global coaching toggle. Stride remains blank until the user supplies a measured value, and runs remain private unless explicitly shared.
+The Settings screen MUST expose the real current controls without adding conceptual mockup settings. In particular, there is no public-by-default option, GPS fallback selector, pace-display selector or automatic finish-photo option. Stride remains blank until the user supplies a measured value, and runs remain private unless explicitly shared.

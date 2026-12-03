@@ -3,6 +3,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipFile
 import java.util.Properties
+import java.security.MessageDigest
+import groovy.json.JsonOutput
 
 val ownerSigningPropertiesFile = rootProject.file("../private-signing/signing.local.properties")
 val ownerSigningProperties = Properties().apply {
@@ -28,8 +30,8 @@ android {
         applicationId = "com.unopenedparachute.wayirun"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -98,7 +100,24 @@ tasks.register("validateOwnerReleaseSigning") {
 tasks.register("assembleSignedRelease") {
     group = "build"
     description = "Builds the release APK only when owner-controlled signing is configured outside Git."
-    dependsOn("validateOwnerReleaseSigning", "assembleRelease")
+    dependsOn("validateOwnerReleaseSigning", "verifyProductionReadiness")
+    val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
+    val versionCode = android.defaultConfig.versionCode!!
+    val versionName = android.defaultConfig.versionName!!
+    val applicationId = android.defaultConfig.applicationId!!
+    val publicApk = rootProject.file("../WAYiRUN.apk")
+    val feed = rootProject.file("../wayirun-update.json")
+    inputs.file(apk)
+    inputs.property("versionCode", versionCode)
+    inputs.property("versionName", versionName)
+    inputs.property("packageName", applicationId)
+    outputs.files(publicApk, feed)
+    doLast {
+        apk.get().asFile.copyTo(publicApk, overwrite = true)
+        val hash = MessageDigest.getInstance("SHA-256").digest(publicApk.readBytes()).joinToString("") { "%02x".format(it) }
+        feed.writeText(JsonOutput.toJson(mapOf("packageName" to applicationId, "versionCode" to versionCode,
+            "versionName" to versionName, "size" to publicApk.length(), "sha256" to hash)) + "\n")
+    }
 }
 
 androidComponents {
@@ -114,6 +133,9 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.camera:camera-camera2:1.5.3")
+    implementation("androidx.camera:camera-lifecycle:1.5.3")
+    implementation("androidx.camera:camera-view:1.5.3")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.10.5")
     androidTestImplementation("androidx.room:room-testing:2.8.4")

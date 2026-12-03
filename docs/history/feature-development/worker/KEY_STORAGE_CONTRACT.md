@@ -1,5 +1,7 @@
 # 1 Per-account OpenAI key storage
 
+Historical contract for the feature retired in version 1.1.
+
 ## 1.1 Scope and API
 
 The native authenticated endpoint is `/api/account/openai-key`. GET returns only configured state, revision, service availability, credential-check state and last check time. PUT accepts exactly key, revision and operationId; DELETE accepts exactly revision and operationId. Mutation requests are bounded JSON. Both identifiers are UUIDs except the initial revision `none`. Browser cookies/origins, query strings, owner injection, unsupported methods and missing/expired sessions are rejected. There is no browser key-management endpoint or plaintext retrieval route.

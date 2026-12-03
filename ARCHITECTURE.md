@@ -1,11 +1,11 @@
 # 1 WAYiRUN architecture
 
-Version: 1.0
+Version 1.1
 Status: Current implementation architecture
 
 ## 1.1 System boundary
 
-WAYiRUN consists of one Android application module and one Cloudflare Worker/browser application. Android owns run capture and the authoritative local record. The Worker supplies account identity, owner-isolated synchronization, coaching, browser history, media and explicit public-run pages.
+WAYiRUN consists of one Android application module and one Cloudflare Worker/browser application. Android owns run capture and the authoritative local record. The Worker supplies account identity, owner-isolated synchronization, browser history, media and explicit public-run pages.
 
 Development and production use separate Android identities, OAuth clients, Worker configurations, rate-limit namespaces and D1 databases. Environment selection is compile-time/configuration-time; the shipped app has no runtime environment switch.
 
@@ -19,8 +19,8 @@ Important packages are:
 - `tracking`: foreground service, sensor adapters, notifications, cues and playlist opening.
 - `storage`: Room entities, migrations, run archives and publication state.
 - `sync`: upload, restore, download cache and background synchronization.
-- `account`: Google identity, sessions and per-account coaching-key controls.
-- `coaching`: durable request synchronization, generated/fallback audio and finish behavior.
+- `account`: Google identity, account sessions.
+- `updates`: release discovery, verified APK download and the system installer.
 - `photos`: camera/picker flow, rendering, weather context and photo synchronization.
 - `sharing`: publication intent and Android sharing.
 - `health`: Health Connect adapter, export engine and retry worker.
@@ -38,9 +38,9 @@ Route and distance accounting preserve source changes and gaps. Pause transition
 
 ## 1.4 Local persistence
 
-Room database `wayirun-local.db` is schema version 10. It stores runs, route points, measurements, splits, active intervals, source segments, synchronization operations, coaching requests, pull state, achievements, photos, Health Connect state and publication state.
+Room database `wayirun-local.db` is schema version 11. It stores runs, route points, measurements, splits, active intervals, source segments, synchronization operations, weather context, pull state, achievements, photos, Health Connect state and publication state.
 
-Migrations 1→10 are explicit and registered in `RunDatabase`. Exported schemas 1–10 are checked in under `android/app/schemas`. Applied migrations and historical schemas are immutable.
+Migrations 1→11 are explicit and registered in `RunDatabase`. Exported schemas 1–11 are checked in under `android/app/schemas`. Applied migrations and historical schemas are immutable.
 
 Completed runs are serialized into archive format version 1 for upload and reconstruction. Android remains the source of truth for captured run behavior; cloud copies support synchronization, browsing and recovery.
 
@@ -50,11 +50,10 @@ Google identity is exchanged for a bounded Worker session. Data APIs require an 
 
 Synchronization uses stable run and operation identifiers, immutable archive chunks, receipts and deletion tombstones. Restore validates complete archives before writing local records. Account changes invalidate stale work so callbacks cannot mutate another owner's state.
 
-## 1.6 Coaching, photos and publication
+## 1.6 Photos and publication
 
-Per-account OpenAI keys are encrypted by the Worker and never included in Android, exports or public pages. Coaching requests are durable and idempotent; saved results and audio can be replayed from private history.
 
-Photo rendering is local, orientation-aware and bounded. Overlays use retained time, distance, pace, route geometry and available cached weather. Photo synchronization and publication are separate state machines.
+CameraX binds the front lens first, with a rear-lens fallback and a system picker for existing images. Photo rendering is local, orientation-aware and bounded. Overlays use retained time, distance, pace, route geometry and available cached weather. Photo synchronization and publication are separate state machines.
 
 Runs are private by default. Explicit sharing records publication intent. Public pages expose only the selected run and use provider-independent route geometry without raw-coordinate APIs or basemap dependencies.
 
@@ -64,9 +63,9 @@ Health Connect is isolated behind `HealthAdapter`. WAYiRUN writes completed exer
 
 ## 1.8 Worker and browser
 
-The Worker entry point is `worker/src/index.ts`. Supporting modules cover authentication, environment guards, runs, coaching, photos, location/weather, publication, public routes and browser history.
+The Worker entry point is `worker/src/index.ts`. Supporting modules cover authentication, environment guards, runs, photos, location/weather, publication, public routes and browser history.
 
-D1 schema is defined by immutable migrations `0001`–`0011`. Browser assets under `worker/web` are bundled by Wrangler and served from the same origin as the API. Styled application controls are used instead of native browser alert/confirm flows.
+D1 schema is defined by immutable migrations `0001`–`0012`. Browser assets under `worker/web` are bundled by Wrangler and served from the same origin as the API. Styled application controls are used instead of native browser alert/confirm flows.
 
 Development configuration is `worker/wrangler.jsonc`; production is `worker/wrangler.production.jsonc`. Deployment scripts validate the exact account, Worker, database and environment before allowing remote mutation.
 

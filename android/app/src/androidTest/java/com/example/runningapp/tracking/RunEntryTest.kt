@@ -39,14 +39,14 @@ class RunEntryTest {
             await { TrackingService.view.value.snapshot?.state == RunState.RUNNING }
             TrackingService.send(context, TrackingService.PAUSE)
             await { TrackingService.view.value.snapshot?.state == RunState.PAUSED }
-            TrackingService.send(context, TrackingService.FINISH_WITHOUT_COACHING)
+            TrackingService.send(context, TrackingService.FINISH)
             await { TrackingService.view.value.snapshot?.state == RunState.FINISHED && !TrackingService.view.value.busy }
             val id = TrackingService.view.value.snapshot!!.runId
             try {
                 activity.recreate()
                 await { TrackingService.view.value.ready && !TrackingService.view.value.busy }
                 assertEquals(id, TrackingService.view.value.snapshot?.runId)
-                TrackingService.send(context, TrackingService.DISMISS_COACHING)
+                TrackingService.send(context, TrackingService.DISMISS_AWARDS)
                 await { !TrackingService.view.value.busy && TrackingService.view.value.achievements.isEmpty() }
                 compose.onNodeWithText("Take / choose a run photo").performScrollTo().performClick()
                 val pickerIntent = ActivityResultContracts.PickVisualMedia().createIntent(context,
@@ -90,7 +90,6 @@ class RunEntryTest {
 
                 TrackingService.send(context, TrackingService.ENTER, runId = id)
                 await { TrackingService.view.value.snapshot?.runId == id && !TrackingService.view.value.busy }
-                assertFalse(TrackingService.view.value.coaching.visible)
                 TrackingService.send(context, TrackingService.ENTER, runId = "missing-run")
                 await { TrackingService.view.value.snapshot == null && !TrackingService.view.value.busy }
                 runBlocking { assertNotNull(RunDatabase.get(context).runs().get(id)) }

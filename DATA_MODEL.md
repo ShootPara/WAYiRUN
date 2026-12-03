@@ -1,11 +1,11 @@
 # 1 WAYiRUN data model
 
-Version: 1.0
+Version 1.1.0
 Status: Current persistence contract
 
 ## 1.1 Ownership and identity
 
-Every cloud-owned run and dependent record belongs to one verified account. Stable run IDs link archives, coaching, photos, publication, achievements and Health Connect state. Server APIs enforce owner isolation rather than trusting Android-supplied ownership claims.
+Every cloud-owned run and dependent record belongs to one verified account. Stable run IDs link archives, photos, publication, achievements and Health Connect state. Server APIs enforce owner isolation rather than trusting Android-supplied ownership claims.
 
 Pre-account runs have no cloud owner. Signing in does not claim them; explicit import assigns the selected account. A run started while an account is selected retains that owner even when upload is delayed.
 
@@ -23,7 +23,7 @@ Current entity groups include:
 - Route points and detailed measurements.
 - Splits, active intervals and source segments.
 - Durable synchronization operations and owner pull state.
-- Durable coaching requests.
+- Dormant version 10 request records, retained for compatibility.
 - Owner-scoped achievement cache.
 - Run photo content and synchronization/weather metadata.
 - Health Connect export state.
@@ -70,11 +70,9 @@ Synchronization operations use stable identifiers and retry state. Completed upl
 
 Deleting a run reconciles its archive, chunks, coaching, photo, publication and related states within the owning scope. Health Connect cleanup may remain pending when device permission is unavailable; the WAYiRUN record remains the authority.
 
-## 1.7 Coaching data
+## 1.7 Retired feature data
 
-Android persists durable coaching-request state in Room. The Worker persists jobs, bounded attempts, results and audio chunks. Idempotency keys prevent interruption from creating duplicate paid attempts.
-
-User OpenAI keys are encrypted server-side. Plaintext keys, keyring material and authorization headers are not stored in run archives, exports or logs.
+Version 1.1 leaves the historical Room request table and D1 key, job and audio tables intact. Current Android and Worker code has no runtime consumer for these requests, results or keys. The private migration tools still understand earlier backups.
 
 ## 1.8 Photos, weather and publication
 
@@ -90,6 +88,6 @@ Stride may be absent. No default stride is invented. Secret and account-session 
 
 ## 1.10 Export and sensitive data
 
-CSV export contains retained summaries and reconstructable detailed records, including related metadata where present. It excludes API keys, keyring material, session secrets, authorization headers and signing material.
+CSV export version 5 contains retained run summaries and reconstructable detailed records, including related metadata where present. It excludes API keys, keyring material, session secrets, authorization headers and signing material.
 
 Local databases, migration packages, private backups, generated media evidence and signing files remain outside Git.

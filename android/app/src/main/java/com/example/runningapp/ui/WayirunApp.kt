@@ -90,6 +90,7 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
     onImport: (String) -> Unit = {}, onRetrySync: () -> Unit = {},
     onAppPermissions: () -> Unit = {}, settingsError: String? = null,
 
+    updateModel: com.example.runningapp.updates.UpdateModel? = null,
     onStart: (RunSettings) -> Unit) {
 
     val context = LocalContext.current
@@ -108,7 +109,7 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 
     var dark by rememberSaveable { mutableStateOf(preferences.getBoolean("dark", systemDark)) }
 
-    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(showSettings) { showSettings = false }
 
@@ -179,6 +180,7 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
                         onPermissions = onPermissions,
                         onAppPermissions = onAppPermissions,
                         settingsError = settingsError,
+                        updateModel = updateModel,
                     )
 
                 } else {
@@ -203,6 +205,10 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 
                             Setup(view.busy, preferences, dark, onStart, online = online)
                             PreviousRunButton(accountView, view.busy)
+                            updateModel?.let { model ->
+                                LaunchedEffect(model) { model.check(automatic = true) }
+                                com.example.runningapp.updates.UpdatePanel(model, inSettings = false, canInstall = !view.busy)
+                            }
 
                         }
 
@@ -217,9 +223,7 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
                         RunState.RUNNING, RunState.PAUSED -> ActiveRun(view, online, dark) { action -> command(action, s.settings) }
 
                         RunState.FINISHED -> if (view.achievements.isNotEmpty()) {
-                            AchievementCelebration(view.achievements) { command(TrackingService.DISMISS_COACHING, null) }
-                        } else if (view.coaching.visible) {
-                            CoachingAnimation(view.coaching.label) { command(TrackingService.DISMISS_COACHING, null) }
+                            AchievementCelebration(view.achievements) { command(TrackingService.DISMISS_AWARDS, null) }
                         } else Summary(s, view.busy, view.error, { command(TrackingService.DISCARD, null) }) { command(TrackingService.NEW, null) }
 
                     }
@@ -439,18 +443,12 @@ private fun ActiveRun(view: TrackingView, online: Boolean, dark: Boolean, comman
 
     }
 
-    var coachingSelected by rememberSaveable(s.runId) { mutableStateOf(true) }
     if (s.pauseReason == PauseReason.AUTOMATIC) {
         TextButton(onClick = { command(TrackingService.PAUSE) }, enabled = !view.busy,
             modifier = Modifier.testTag("keep-paused")) { Text("Keep paused") }
     }
     if (paused) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = coachingSelected, onCheckedChange = { coachingSelected = it }, enabled = !view.busy,
-                modifier = Modifier.testTag("finish-coaching"))
-            Text("Post-run coaching")
-        }
-        FinishSwipe(!view.busy) { command(if (coachingSelected) TrackingService.FINISH else TrackingService.FINISH_WITHOUT_COACHING) }
+        FinishSwipe(!view.busy) { command(TrackingService.FINISH) }
     }
 
 }

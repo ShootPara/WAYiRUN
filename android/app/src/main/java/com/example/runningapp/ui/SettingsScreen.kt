@@ -46,6 +46,7 @@ internal fun SettingsScreen(
     onPermissions: () -> Unit,
     onAppPermissions: () -> Unit,
     settingsError: String?,
+    updateModel: com.example.runningapp.updates.UpdateModel? = null,
 ) {
     var units by rememberSaveable { mutableStateOf(prefs.getString("units", "").orEmpty()) }
     var countdown by rememberSaveable { mutableFloatStateOf(prefs.getInt("countdown", 0).toFloat()) }
@@ -136,7 +137,7 @@ internal fun SettingsScreen(
         SettingsCategory("after-run", "📸", "After Your Run", "Photos, weather and finish choices") {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Finish choices", fontWeight = FontWeight.SemiBold)
-                Text("Photo, coaching and sharing choices appear after each run. Runs and photos stay private unless you explicitly share them.",
+                Text("Photo and sharing choices appear after each run. Runs and photos stay private unless you explicitly share them.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Weather data by Open-Meteo.com", color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clickable { weatherLinks.openUri("https://open-meteo.com/") })
@@ -146,7 +147,7 @@ internal fun SettingsScreen(
             }
         }
 
-        SettingsCategory("connected-services", "🔗", "Connected Services", "Health, music and AI integrations") {
+        SettingsCategory("connected-services", "🔗", "Connected Services", "Health Connect and music") {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 PlaylistSetup(playlist, busy, { link ->
                     playlist = link
@@ -154,8 +155,6 @@ internal fun SettingsScreen(
                 }, { link -> openPlaylist(context, link) })
                 HorizontalDivider(Modifier.padding(vertical = 16.dp))
                 com.example.runningapp.health.HealthPanel(accountEnabled)
-                HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                CoachingKeyPanel(accountView, accountEnabled)
             }
         }
 
@@ -177,6 +176,7 @@ internal fun SettingsScreen(
                 HorizontalDivider(Modifier.padding(vertical = 16.dp))
                 Text("About WAYiRUN", style = MaterialTheme.typography.titleLarge)
                 Text("Build ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
+                updateModel?.let { com.example.runningapp.updates.UpdatePanel(it, inSettings = true, canInstall = accountEnabled) }
             }
         }
     }

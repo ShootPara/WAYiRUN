@@ -1,16 +1,16 @@
-# WAYiRUN desktop history
+# 1 WAYiRUN desktop history
 
-## 1 Scope
+## 1.1 Scope
 
-The first Section 9.1 slice implements private Google sign-in, paginated history, loaded-run distance/time/weighted pace, unit conversion, and validated details with full/partial splits and captured settings. Route-map rendering now uses locally served Leaflet and OpenStreetMap tiles; see MAP_CONTRACT.md for gap handling, privacy and provider limits. Android, export, deletion UI, photos, coaching and production remain outside this slice.
+Private history provides Google sign-in, paginated runs, loaded-scope totals, unit conversion, validated details, segmented route geometry, run photos, achievements, publication controls, CSV export and deletion. The route uses recorded points and gaps. [Route contract](MAP_CONTRACT.md)
 
-## 2 Browser sessions
+## 1.2 Browser sessions
 
-The development Worker serves the public shell and assets. Browser APIs use /web-api; native /api endpoints retain their bearer-only, Origin-rejecting behavior. Browser origin is pinned to the development URL. Foreign origins, cross-site requests and incoming Authorization headers are refused; no CORS headers are emitted. Browser mutations require exact Origin and X-WAYIRUN-Request: 1.
+Each environment’s Worker serves the public shell and assets. Browser APIs use /web-api; native /api endpoints retain their bearer-only, Origin-rejecting behavior. Browser origin is pinned to the configured environment. Foreign origins, cross-site requests and incoming Authorization headers are refused; no CORS headers are emitted. Browser mutations require exact Origin and X-WAYIRUN-Request: 1.
 
 Challenge creation binds the one-use Google nonce to a five-minute __Host-wayirun-login cookie. Exchange requires that cookie and the matching body nonce, then invokes existing real Google verification. The 90-day session is set in __Host-wayirun with Secure, HttpOnly, SameSite=Strict and Path=/; no bearer token is returned to JavaScript. Successful account access renews both database expiry and browser cookie, including still-valid older short sessions. Expired/revoked sessions cannot be renewed. Duplicate cookies are rejected. Logout revokes the current session and expires its cookie. Browser reads and explicit run deletion use existing owner-filtered services internally.
 
-## 3 Presentation and privacy
+## 1.3 Presentation and privacy
 
 HTML, scripts, styles and API responses are no-store. CSP restricts scripts/connections and forbids framing, objects and base overrides; popup-compatible COOP supports Google sign-in. No private run data or tokens are put in localStorage, URLs or logs. Text uses textContent, not HTML interpretation. Only Google-hosted HTTPS profile pictures are rendered. In-memory private data is cleared on sign-out.
 
@@ -18,7 +18,7 @@ Google widget styling uses a fresh response-specific CSP nonce, attached to the 
 
 Detail retrieval verifies exact canonical manifest and chunk hashes, sizes, archive version, run/account identity, checkpoint-summary agreement, child ownership, routes and full/partial splits. A final detail read checks availability. Interrupted loads retain verified chunks only in tab memory. List dates use the viewer's zone; details use the run's stored zone. Totals describe the loaded set until pagination is exhausted. Indoor and missing-GPS records never gain fabricated routes.
 
-## 4 Google setup and checks
+## 1.4 Google setup and checks
 
 In Google project wayirun-development, open Google Auth Platform → Clients → the existing Web application client. Add https://wayirun-dev.unopenedparachute.workers.dev under Authorized JavaScript origins and save. Leave the Android client unchanged. This button/callback flow needs no client secret or redirect URI. The user confirmed origin setup on September 16, 2026. The user confirmed successful real Google browser sign-in and supplied a screenshot showing the two saved runs on September 17, 2026.
 

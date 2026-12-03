@@ -7,7 +7,7 @@ The repository contains one Android application module: `app`.
 | Concern | Debug | Release |
 | --- | --- | --- |
 | Application ID | `com.example.runningapp.debug` | `com.unopenedparachute.wayirun` |
-| Version | `1.0.0-dev` | `1.0.0` / code 1 |
+| Version | `1.1.0-dev` | `1.1.0` / code 2 |
 | Environment | Development | Production |
 | Signing | Standard debug signing | Owner-controlled configuration outside Git |
 
@@ -42,13 +42,26 @@ Never add keystores, signing properties, passwords, certificates containing priv
 
 ## 1.5 Room schemas and migrations
 
-Room database `wayirun-local.db` is schema version 10. Exported schemas 1–10 are committed under `app/schemas/com.example.runningapp.storage.RunDatabase/` and are used by migration tests.
+Room database `wayirun-local.db` is schema version 11. Exported schemas 1–11 are committed under `app/schemas/com.example.runningapp.storage.RunDatabase/` and are used by migration tests.
 
 Do not edit an applied migration or hand-edit a generated historical schema. Add a new forward migration, generate the new schema through the build and test supported migration paths.
 
 ## 1.6 Generated artifacts
 
-Build output under `app/build` is ignored. Debug APK names include a local timestamp. Canonical signed artifacts and their custody records remain under ignored owner-controlled storage outside source control.
+Build output under `app/build` is ignored. Debug APK names include a local timestamp. From this directory, the following task verifies the production configuration and writes the owner-signed APK and update manifest into the repository root.
+
+```powershell
+./gradlew.bat :app:assembleSignedRelease --console=plain
+```
+
+For each public update, increment the integer version code and semantic version name. Publish the matching source tag named `v<versionName>` and attach both root files, `WAYiRUN.apk` and `wayirun-update.json`, to that GitHub Release. Mark the complete release as latest. The app reads the latest manifest and downloads the APK from its exact version tag. Before invoking the installer it checks the byte count, SHA-256, package name, higher version code and installed signer. The initial 1.0 upgrade uses the public APK link. Signing material stays in ignored owner storage.
+
+After pushing the matching source tag, publish both files from `android/` with the release command.
+
+```powershell
+$releaseVersion = (Get-Content -Raw ../wayirun-update.json | ConvertFrom-Json).versionName
+gh release create "v$releaseVersion" ../WAYiRUN.apk ../wayirun-update.json --verify-tag --latest --title "WAYiRUN $releaseVersion" --generate-notes
+```
 
 ## 1.7 Further documentation
 

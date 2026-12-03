@@ -1,10 +1,9 @@
 import { prepareRoute } from "/route.js";
 import { showRouteMap } from "/map.js";
 import { achievementInput, evaluateAchievements } from "/achievements.js";
-import { collectExportRuns, createCsvExport, fetchWithBackoff, verifyCoaching, verifyPhoto, EXPORT_LIMIT } from "/export.js";
+import { collectExportRuns, createCsvExport, fetchWithBackoff, verifyPhoto, EXPORT_LIMIT } from "/export.js";
 const $ = id => document.getElementById(id);
 let destroyMap = null, mapGeneration = 0;
-let coachingUrl = null;
 let photoUrl=null;
 let publication=null, publicationRun=null, publicationBusy=false, pendingPublication=null;
 const publicationPanel=document.createElement("section");
@@ -83,27 +82,6 @@ async function loadPhoto(runId,current) {
     if(photo.bytes){photoUrl=URL.createObjectURL(new Blob([photo.bytes],{type:"image/jpeg"}));$("run-photo").src=photoUrl;$("run-photo").hidden=false;}
   }catch(error){if(current===generation&&error.name!=="AbortError")$("photo-state").textContent="Photo could not load. Reopen the run to retry.";}
 }
-function clearCoaching() {
-  clearPhoto();
-  const player=$("coaching-audio");player.pause();player.removeAttribute("src");player.load();player.hidden=true;
-  if(coachingUrl)URL.revokeObjectURL(coachingUrl);coachingUrl=null;
-  $("coaching-copy").textContent="";$("coaching-state").textContent="";
-}
-async function loadCoaching(runId,current) {
-  $("coaching-state").textContent="Loading saved coaching…";
-  try {
-    const result=await json(`coaching-history/${runId}`);
-    const bytes=await verifyCoaching(result,runId,()=>current===generation);
-    if(current!==generation)return;
-    const c=result.coaching;
-    $("coaching-copy").textContent=c?.message??"";
-    $("coaching-state").textContent=!c?"No coaching is saved for this run.":c.state==="ready"?"AI-generated coaching · Replay saved audio":
-      ["preparing","text_pending","speech_pending"].includes(c.state)?"Coaching is still being prepared. Reopen this run to check again.":
-      c.error==="context_deleted"?"This coaching was removed because a run used to generate it was deleted.":"Coaching audio was not completed. Any saved recap appears above.";
-    if(bytes){coachingUrl=URL.createObjectURL(new Blob([bytes],{type:"audio/wav"}));$("coaching-audio").src=coachingUrl;$("coaching-audio").hidden=false;}
-  }catch(error){if(current===generation&&error.name!=="AbortError")$("coaching-state").textContent="Saved coaching could not load. Your run details are still available. Reopen the run to try again.";}
-}
-$("coaching-audio").addEventListener("error",()=>{$("coaching-state").textContent="The saved audio could not play in this browser. The recap is still available.";});
 function clearMap() { mapGeneration++; destroyMap?.(); destroyMap = null; $("route-map").replaceChildren(); $("route-panel").hidden = true; $("fit-route").disabled = true; $("route-status").textContent = ""; }
 let account = null, runs = new Map(), next = null, selected = null, generation = 0;
 let staged = { key: null, chunks: new Map() };
@@ -136,10 +114,9 @@ async function exportRuns() {
     writer=createCsvExport();
     for(const [index,run] of all.entries()) {
       summaryValid(run.summary);message(`Exporting run ${index+1} of ${all.length}…`);
-      const data=await archive(run,current),saved=await json(`coaching-history/${run.runId}`);
-        check(saved&&Object.keys(saved).sort().join(",")==="coaching,runId"&&saved.runId===run.runId&&saved.coaching!==undefined);
+      const data=await archive(run,current);
       const photo=await readPhoto(run.runId,current);
-      await writer.add({...data,coaching:saved.coaching,photo},isCurrent);
+      await writer.add({...data,photo},isCurrent);
       const input=achievementInput(data);achievementBytes+=new TextEncoder().encode(JSON.stringify(input)).length;
       if(achievementBytes>EXPORT_LIMIT)throw new Error("This achievement history exceeds the browser's 128 MiB limit.");
       achievementRuns.push(input);
@@ -221,7 +198,7 @@ const unit = () => $("units").value === "MILES" ? { meters: 1609.344, label: "mi
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 function check(value) { if (!value) throw new Error("This run could not be verified. Its saved data is unchanged."); }
 function message(text = "") { $("message").textContent = text; }
-function reset() { $("achievement-list").replaceChildren();$("achievement-panel").hidden=true;clearCoaching();deleting=false;loading=false;chosen.clear();confirmedIds=[];$("delete-dialog").close();exportControls(false); clearMap(); generation++; controller.abort(); controller = new AbortController(); runs.clear(); next = null; selected = null; staged = {key:null,chunks:new Map()}; $("runs").replaceChildren(); $("splits").replaceChildren(); $("settings").replaceChildren(); $("totals").replaceChildren(); $("detail-totals").replaceChildren(); $("detail").hidden = true; }
+function reset() { $("achievement-list").replaceChildren();$("achievement-panel").hidden=true;clearPhoto();deleting=false;loading=false;chosen.clear();confirmedIds=[];$("delete-dialog").close();exportControls(false); clearMap(); generation++; controller.abort(); controller = new AbortController(); runs.clear(); next = null; selected = null; staged = {key:null,chunks:new Map()}; $("runs").replaceChildren(); $("splits").replaceChildren(); $("settings").replaceChildren(); $("totals").replaceChildren(); $("detail-totals").replaceChildren(); $("detail").hidden = true; }
 async function api(path, method = "GET", body) {
   const signal=controller.signal;
   const send=()=>fetch(`/web-api/${path}`, {method, credentials:"same-origin", cache:"no-store", signal,
@@ -322,9 +299,9 @@ async function archive(run,current){
   return {value,s,geometry};
 }
 async function openRun(run){
-  clearCoaching();
+  clearPhoto();
   const current=++generation;message("Opening run…");
-  try{const data=await archive(run,current);if(current!==generation)return;selected=data;renderDetail();$("history").hidden=true;$("detail").hidden=false;$("detail").focus();message();renderMap();loadCoaching(run.runId,current);loadPhoto(run.runId,current);}
+  try{const data=await archive(run,current);if(current!==generation)return;selected=data;renderDetail();$("history").hidden=true;$("detail").hidden=false;$("detail").focus();message();renderMap();loadPhoto(run.runId,current);}
   catch(error){if(current===generation&&error.name!=="AbortError")message(error.message);}
 }
 function renderDetail(){
@@ -368,6 +345,6 @@ async function setupSignIn(){
 $("signin-retry").addEventListener("click",setupSignIn);
 $("logout").addEventListener("click",async()=>{reset();$("history").hidden=true;message("Signing out…");try{await json("logout","POST");account=null;$("profile").hidden=true;$("name").textContent="";$("avatar").removeAttribute("src");$("welcome").hidden=false;window.google?.accounts?.id.disableAutoSelect();message();await setupSignIn();}catch(error){message(error.message);}});
 $("refresh").addEventListener("click",()=>loadHistory());$("more").addEventListener("click",()=>loadHistory(true));
-$("back").addEventListener("click",()=>{clearCoaching();clearMap();generation++;selected=null;$("detail").hidden=true;$("history").hidden=false;message();});
+$("back").addEventListener("click",()=>{clearPhoto();clearMap();generation++;selected=null;$("detail").hidden=true;$("history").hidden=false;message();});
 $("units").addEventListener("change",()=>{renderHistory();if(selected)renderDetail();});
 try{await signedIn();}catch{account=null;$("history").hidden=true;await setupSignIn();}

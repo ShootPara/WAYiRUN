@@ -1,5 +1,7 @@
 # 1 Development coaching jobs
 
+Historical contract for the feature retired in version 1.1.
+
 ## 1.1 Request and ownership
 
 Native bearer-token routes are POST/GET /api/coaching/{runId} and GET /api/coaching/{runId}/audio. POST accepts only {operationId}, a UUID. The authenticated account owns the run and supplies its saved encrypted OpenAI key. Origin, Cookie, query parameters and owner injection are rejected. Completed uploads are required; the phone waits for its current run and pending account uploads/deletions to synchronize before requesting coaching.

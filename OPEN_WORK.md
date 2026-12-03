@@ -31,10 +31,13 @@ The source and signed candidate support early weather lookup for indoor/outdoor 
 
 The owner-provided image showed a nearly black route with a small remaining green stroke. The segment-by-segment outline order was corrected to whole-route outline then whole-route green passes, with six emulator render tests passing including a dense/retraced regression. The updated signed candidate is `WAYiRUN-2026-10-21-route-fix.apk` under ignored build output. Verify the candidate build and rerender from the source photo on the owner's phone; the existing JPEG contains baked-in pixels and is not changed by installation. No cloud data repair is required for this rendering defect.
 
+### 1.1.4 Version 1.1 phone checks
+
+Verify selfie capture in portrait and landscape, inspect the bright green route on a fresh render, and confirm the Android install/update prompt on the owner’s phone. Follow the proposed usability work in the [UX remediation and improvement plan](docs/UX_REMEDIATION_PLAN.md).
+
 ## 1.2 Deferred product work
 
 - Desktop week/month/year/lifetime statistics selectors, sorting and charts.
-- Coaching voice selection; Cedar remains fixed.
 - Broader performance-achievement calculations across discontinuous measurement evidence.
 - Automatic restoration of cloud photos onto a new phone.
 - Google Play publication and its signing, listing and policy workflow.

@@ -57,7 +57,7 @@ class AutoPauseServiceTest {
                         assertEquals(40.8,captured.latitude,0.0);assertEquals(-74.0,captured.longitude,0.0)
                         assertTrue(dao.route(snapshot.runId).isEmpty())
                     }
-                    TrackingService.send(context,TrackingService.FINISH_WITHOUT_COACHING)
+                    TrackingService.send(context,TrackingService.FINISH)
                     await { TrackingService.view.value.snapshot?.state==RunState.FINISHED && !TrackingService.view.value.busy }
                     TrackingService.send(context,TrackingService.DISCARD,runId=snapshot.runId)
                     await { TrackingService.view.value.snapshot==null && !TrackingService.view.value.busy }
@@ -66,7 +66,7 @@ class AutoPauseServiceTest {
                 assertEquals(2,calls)
             } finally {
                 runId?.let { id ->
-                    TrackingService.send(context,TrackingService.FINISH_WITHOUT_COACHING,runId=id)
+                    TrackingService.send(context,TrackingService.FINISH,runId=id)
                     await { TrackingService.view.value.snapshot?.state==RunState.FINISHED && !TrackingService.view.value.busy }
                     TrackingService.send(context,TrackingService.DISCARD,runId=id)
                     await { TrackingService.view.value.snapshot==null && !TrackingService.view.value.busy }
@@ -191,7 +191,7 @@ class AutoPauseServiceTest {
             } finally {
                 try {
                     if (runId != null) {
-                        TrackingService.send(context, TrackingService.FINISH_WITHOUT_COACHING, runId = runId)
+                        TrackingService.send(context, TrackingService.FINISH, runId = runId)
                         await { TrackingService.view.value.snapshot?.state == RunState.FINISHED && !TrackingService.view.value.busy }
                         TrackingService.send(context, TrackingService.DISCARD, runId = runId)
                         await { TrackingService.view.value.snapshot == null && !TrackingService.view.value.busy }
@@ -244,7 +244,7 @@ class AutoPauseServiceTest {
                         assertEquals(RunState.RUNNING, TrackingService.view.value.snapshot!!.state)
                     }
                     assertEquals(1, sensor.motionRegistrations)
-                    TrackingService.send(context, TrackingService.FINISH_WITHOUT_COACHING, runId = runId)
+                    TrackingService.send(context, TrackingService.FINISH, runId = runId)
                     await { TrackingService.view.value.snapshot?.state == RunState.FINISHED && !TrackingService.view.value.busy }
                     assertFalse(sensor.observing)
                     TrackingService.send(context, TrackingService.DISCARD, runId = runId)
@@ -254,7 +254,7 @@ class AutoPauseServiceTest {
             } finally {
                 try {
                     if (runId != null) {
-                        TrackingService.send(context, TrackingService.FINISH_WITHOUT_COACHING, runId = runId)
+                        TrackingService.send(context, TrackingService.FINISH, runId = runId)
                         await { TrackingService.view.value.snapshot?.state == RunState.FINISHED && !TrackingService.view.value.busy }
                         TrackingService.send(context, TrackingService.DISCARD, runId = runId)
                         await { TrackingService.view.value.snapshot == null && !TrackingService.view.value.busy }

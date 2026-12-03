@@ -1,5 +1,5 @@
 import { accessGuard, sessionAccount, reply, smallJson, type AuthEnv } from "./auth.js";
-import { readVerifiedRun, CoachingDataError } from "./coaching-context.js";
+import { readVerifiedRun, ArchiveDataError } from "./verified-run.js";
 import {providerDefaults} from "./environment.js";
 
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -235,7 +235,7 @@ export async function handleWeather(request: Request, env: AuthEnv, fetcher: typ
         Math.floor(Date.now() / 1000), early?1:0, owner, id, owner, id).first();
     return await deliver(stored ? weather : null, stored ? result.reason : "retry_later", stored ? result.retryAfter : now + FAILURE_COOLDOWN_MS);
   } catch (error) {
-    if (error instanceof CoachingDataError && error.code === "run_unavailable") return reply({ error: "not_found" }, 404);
+    if (error instanceof ArchiveDataError && error.code === "run_unavailable") return reply({ error: "not_found" }, 404);
     return reply({ error: "weather_unavailable" }, 503);
   }
 }

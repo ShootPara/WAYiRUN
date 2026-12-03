@@ -94,8 +94,7 @@ class TrackingReliabilityTest {
             assertEquals(runId, TrackingService.view.value.snapshot!!.runId)
             TrackingService.send(context, TrackingService.PAUSE)
             await { TrackingService.view.value.snapshot?.state == RunState.PAUSED }
-            // Coaching has its own playback tests and intentionally retains foreground ownership.
-            TrackingService.send(context, TrackingService.FINISH_WITHOUT_COACHING)
+            TrackingService.send(context, TrackingService.FINISH)
             await(90_000) { TrackingService.view.value.snapshot?.state == RunState.FINISHED && notifications.activeNotifications.isEmpty() }
             TrackingService.send(context, TrackingService.DISCARD, runId = "stale-confirmation")
             await { !TrackingService.view.value.busy }

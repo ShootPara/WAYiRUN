@@ -6,7 +6,7 @@ September 22 decisions replace basemaps with local SVG route graphics on private
 
 ## 1.2 Public geometry and location
 
-Public data contains normalized segmented geometry, with no raw latitude/longitude, geographic origin, or scale. City/state labels are separate metadata derived from the first valid recorded GPS location. A route can still be visually recognizable; normalization is not a claim of route anonymity. Public output excludes owner IDs, coaching, and other runs.
+Public data contains normalized segmented geometry, with no raw latitude/longitude, geographic origin, or scale. City/state labels are separate metadata derived from the first valid recorded GPS location. A route can still be visually recognizable; normalization is not a claim of route anonymity. Public output excludes owner IDs and other runs.
 
 ## 1.3 Reverse-geocoding provider
 

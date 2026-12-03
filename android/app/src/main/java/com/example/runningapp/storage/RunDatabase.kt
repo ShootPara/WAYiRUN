@@ -78,6 +78,7 @@ data class SyncOperation(
     val nextAttemptMs: Long = 0, val error: String? = null,
 )
 
+// Historical table retained for in-place upgrades. No workflow reads or writes these requests.
 @Entity(tableName = "coaching_requests", foreignKeys = [ForeignKey(
     entity = StoredRun::class, parentColumns = ["id"], childColumns = ["runId"], onDelete = ForeignKey.CASCADE,
 )], indices = [Index("ownerId", "status"), Index(value = ["operationId"], unique = true)])
@@ -266,23 +267,6 @@ abstract class RunDao {
     abstract suspend fun mark(id: String, owner: String, action: String, status: String, attempts: Int, next: Long, error: String?): Int
     @Query("UPDATE run_sync SET status = 'PENDING', attempts = 0, nextAttemptMs = 0, error = NULL WHERE ownerId = :owner AND status IN ('AUTH', 'BLOCKED')")
     abstract suspend fun retry(owner: String)
-    @Query("SELECT * FROM coaching_requests WHERE runId=:id")
-    abstract suspend fun coachingRequest(id: String): CoachingRequest?
-    @Query("SELECT c.* FROM coaching_requests c JOIN runs r ON r.id=c.runId JOIN run_sync s ON s.runId=c.runId WHERE c.ownerId=:owner AND c.status='PENDING' AND c.nextAttemptMs<=:now AND r.cloudOwnerId=:owner AND r.state='FINISHED' AND s.ownerId=:owner AND s.action='UPLOAD' AND s.status='SYNCED' ORDER BY c.nextAttemptMs,c.runId LIMIT 10")
-    abstract suspend fun pendingCoaching(owner: String, now: Long): List<CoachingRequest>
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    protected abstract suspend fun addCoachingRequest(value: CoachingRequest): Long
-    @Query("UPDATE coaching_requests SET status=:status,attempts=:attempts,nextAttemptMs=:next,error=:error,serverState=:serverState,acknowledgedAtMs=:acknowledgedAt WHERE runId=:id AND ownerId=:owner AND operationId=:operationId AND status='PENDING'")
-    abstract suspend fun markCoaching(id: String, owner: String, operationId: String, status: String, attempts: Int, next: Long, error: String?, serverState: String?, acknowledgedAt: Long?): Int
-    @Query("UPDATE coaching_requests SET status='PENDING',attempts=0,nextAttemptMs=0,error=NULL WHERE ownerId=:owner AND status IN ('AUTH','BLOCKED')")
-    abstract suspend fun retryCoaching(owner: String)
-    @Transaction
-    open suspend fun queueCoaching(id: String, owner: String): CoachingRequest {
-        val run = requireNotNull(get(id))
-        require(run.state == "FINISHED" && run.cloudOwnerId == owner && operation(id)?.action != "DELETE")
-        addCoachingRequest(CoachingRequest(id, owner, UUID.randomUUID().toString()))
-        return requireNotNull(coachingRequest(id)).also { require(it.ownerId == owner) }
-    }
     @Transaction
     open suspend fun importLocal(owner: String): Int {
         check(active() == null) { "Finish the active run before importing" }

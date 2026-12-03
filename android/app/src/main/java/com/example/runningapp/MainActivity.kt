@@ -20,6 +20,9 @@ import com.example.runningapp.ui.WayirunApp
 
 class MainActivity : ComponentActivity() {
     private val accountModel by lazy { ViewModelProvider(this)[AccountViewModel::class.java] }
+    private val updateModel by lazy {
+        if (BuildConfig.PRODUCTION_READY) ViewModelProvider(this)[com.example.runningapp.updates.UpdateModel::class.java] else null
+    }
     private val entry by lazy { ViewModelProvider(this)[RunEntryState::class.java] }
     private var startupPending by mutableStateOf(true)
     private var requesting = false
@@ -47,7 +50,7 @@ class MainActivity : ComponentActivity() {
                 com.example.runningapp.photos.LocalExternalRunAction provides { runId -> entry.externalRunId = runId },
                 com.example.runningapp.photos.LocalPhotoRunAction provides { runId -> entry.photoRunId = runId },
             ) {
-                WayirunApp(onPermissions = { requestPermissions() }, accountView = account,
+                WayirunApp(updateModel = updateModel, onPermissions = { requestPermissions() }, accountView = account,
                     onSignIn = { accountModel.signIn(this) }, onSignOut = { accountModel.signOut() },
                     onImport = { accountModel.importRuns(it) }, onRetrySync = { accountModel.retrySync() },
                     onAppPermissions = { openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },

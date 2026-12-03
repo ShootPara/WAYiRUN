@@ -1,8 +1,10 @@
 # 1 WAYiRUN
 
-WAYiRUN is a private-by-default Android running tracker with a desktop-accessible web history. It records outdoor GPS routes, indoor stride-based distance, goals, splits, announcements, achievements, photos, coaching, publication state, and Health Connect exports while preserving owner isolation and offline operation.
+WAYiRUN is a private-by-default Android running tracker with a desktop-accessible web history. It records outdoor GPS routes, indoor stride-based distance, goals, splits, announcements, achievements, photos, publication state, and Health Connect exports while preserving owner isolation and offline operation.
 
-Version: 1.0.0
+Version 1.1.0
+
+[Download the signed Android APK](https://github.com/ShootPara/WAYiRUN/releases/latest/download/WAYiRUN.apk)
 
 [Homepage](https://wayirun.slopcopy.com) · [Privacy](https://wayirun.slopcopy.com/privacy) · [Support](https://wayirun.slopcopy.com/support) · [Project history](docs/PROJECT_HISTORY.md)
 
@@ -21,12 +23,12 @@ Physical-device observations and deliberately deferred work are recorded separat
 - Owner-isolated Google account synchronization and browser history.
 - Private-by-default run publication with independent photo visibility and unsharing.
 - Achievements, run photos, route overlays, weather context and CSV export.
-- Per-account OpenAI coaching with durable request/result handling.
+- Front-camera run photos and optional bright green route overlays.
 - Completed-session and distance export to Health Connect.
 
 ## 1.3 Architecture
 
-The repository contains one Android application module under `android/app` and one Cloudflare Worker/browser application under `worker`. Android retains the authoritative local run record in Room and synchronizes completed archives through guarded adapters. The Worker provides authentication, owner-isolated storage, coaching, photos, publication, export and the browser interface using D1.
+The repository contains one Android application module under `android/app` and one Cloudflare Worker/browser application under `worker`. Android retains the authoritative local run record in Room and synchronizes completed archives through guarded adapters. The Worker provides authentication, owner-isolated storage, photos, publication, export and the browser interface using D1.
 
 See `ARCHITECTURE.md` and `DATA_MODEL.md` for the current implementation and persistence contracts.
 
@@ -58,6 +60,7 @@ Release signing and deployment require owner-controlled configuration that is in
 | `ARCHITECTURE.md` | Android, Worker and browser architecture |
 | `DATA_MODEL.md` | Persistence, synchronization and data ownership |
 | `OPEN_WORK.md` | Unresolved verification and post-1.0 deferrals |
+| [UX remediation and improvement plan](docs/UX_REMEDIATION_PLAN.md) | Priorities, evidence and acceptance checks across the running experience |
 | `TEST_PLAN.md` | Current verification strategy |
 | `CHANGELOG.md` | Release-level change history |
 | `docs/DEVELOPMENT.md` | Developer setup and repository workflow |
@@ -70,6 +73,8 @@ WAYiRUN is not a social network or general health platform. It deliberately excl
 
 ## 1.7 Distribution and license
 
-Version 1.0 uses an owner-signed direct APK. Google Play distribution is deferred.
+Install the public APK over an existing WAYiRUN production installation and choose **Update** when Android asks. Keep the installed app on the phone throughout the upgrade. The signed release preserves the app’s data and settings. WAYiRUN Dev uses a separate package and data store.
+
+From 1.1 onward, New Run checks for a release once per day when opened. A manual check is available under **Settings → Account & App → About WAYiRUN**. Choose **Download update**, then **Install update** to open Android’s installer. [Release history](https://github.com/ShootPara/WAYiRUN/releases)
 
 No license has been granted by this repository. All rights are reserved unless the owner later adds a license file.

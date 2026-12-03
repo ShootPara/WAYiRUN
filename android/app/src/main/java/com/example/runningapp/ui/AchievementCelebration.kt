@@ -30,6 +30,5 @@ fun AchievementCelebration(awards: List<Achievement>, dismiss: () -> Unit) {
             OutlinedButton(onClick={index++},enabled=index<awards.lastIndex) { Text("Next") }
         }
         Button(onClick=dismiss,modifier=Modifier.fillMaxWidth()) { Text("Continue to summary") }
-        Text("Coaching audio continues when you dismiss this.",style=MaterialTheme.typography.bodySmall)
     }
 }

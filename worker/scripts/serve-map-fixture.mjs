@@ -12,9 +12,6 @@ const weatherFixture=parseWeather({utc_offset_seconds:0,hourly_units:{time:"unix
 const {latitude:_latitude,longitude:_longitude,...publicWeatherFixture}=weatherFixture;
 const records=new Map();let throttlePending=true,deleteFailure=true;
 const publications=new Map();
-const audio=Buffer.alloc(44+24000*2*30);audio.write("RIFF");audio.writeUInt32LE(audio.length-8,4);audio.write("WAVEfmt ",8);
-audio.writeUInt32LE(16,16);audio.writeUInt16LE(1,20);audio.writeUInt16LE(1,22);audio.writeUInt32LE(24000,24);audio.writeUInt32LE(48000,28);audio.writeUInt16LE(2,32);audio.writeUInt16LE(16,34);audio.write("data",36);audio.writeUInt32LE(audio.length-44,40);
-const audioChunks=[];for(let offset=0;offset<audio.length;offset+=16384){const b=audio.subarray(offset,offset+16384);audioChunks.push({index:offset/16384,bytes:b.length,sha256:sha(b),base64:b.toString("base64")});}
 function fixture(number,kind) {
  const id=`00000000-0000-4000-8000-${String(number).padStart(12,"0")}`,op=`10000000-0000-4000-8000-${String(number).padStart(12,"0")}`;
  const segments=kind==="indoor"||kind==="empty"?[]:[{id:1,source:"GPS",startedMonotonicMs:0,startedActiveMs:0,endedMonotonicMs:10000,distanceMeters:50},{id:2,source:"GPS",startedMonotonicMs:20000,startedActiveMs:10000,endedMonotonicMs:30000,distanceMeters:75}];
@@ -88,15 +85,6 @@ http.createServer((req,res)=>{
    if(record.kind!=="outdoor")return json({photo:null});
    if(path.endsWith("/image")){res.setHeader("Content-Type","image/jpeg");return res.end(photoBytes);}
    return json({photo:{revision:record.receipt.operationId,options:{time:true,distance:true,pace:true,route:true},bytes:photoBytes.length,sha256:sha(photoBytes),updatedAt:1,publicUrl:"https://wayirun-dev.unopenedparachute.workers.dev/p/"+"a".repeat(64)}});
- }
- if(path.startsWith("/web-api/coaching-history/")&&record){
-   if(req.method!=="GET")return json({error:"method_not_allowed"},405);
-   if(record.kind==="empty"||record.kind==="indoor")return json({runId:record.receipt.runId,coaching:null});
-   return json({runId:record.receipt.runId,coaching:{version:1,runId:record.receipt.runId,operationId:record.receipt.operationId,
-    state:record.kind==="single"?"unknown":"ready",currentManifestHash:record.receipt.manifestHash,previousRunId:null,previousManifestHash:null,
-    message:record.kind==="single"?"Saved recap; speech was interrupted.":"A steady run with a strong finish. You made time to move today — nice work! <script>not executable</script>",
-    error:record.kind==="single"?"interrupted":null,createdAt:1700000100,updatedAt:1700000110,
-    audio:record.kind==="single"?null:{mediaType:"audio/wav",bytes:audio.length,sha256:sha(audio),chunks:audioChunks}}});
  }
  if(req.method==="DELETE"&&record){
    if(record.kind==="indoor"&&deleteFailure){deleteFailure=false;return json({error:"fixture_failure"},503);}

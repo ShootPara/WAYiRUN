@@ -2,7 +2,14 @@
 
 This file records user-visible and architecture-level changes. Detailed milestone evidence remains under `docs/history/`.
 
-## 1.1 Unreleased
+## 1.1 Version 1.1.0
+
+Released December 3, 2026.
+
+- Run photos open with the front camera when available. Retakes start there too, and dual-camera phones can switch lenses.
+- Newly rendered photo routes have a bright green center and a narrow dark outline.
+- Removed AI coaching, bundled encouragement, API-key controls and web replay. Timed cues, splits and earned achievements continue to work.
+- Published the owner-signed APK on GitHub Releases. The production app checks for updates on New Run and in Settings, verifies the download and opens Android’s in-place installer.
 
 - Reorganized repository documentation into current authority and indexed historical evidence.
 - Reconciled current-facing documentation with the Version 1.0 Android and Worker source.

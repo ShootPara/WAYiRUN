@@ -2,7 +2,7 @@
 
 ## 1.1 Supported version
 
-Security fixes are considered for the current Version 1.0 source on `main`.
+Security fixes are considered for the current source on `main`.
 
 ## 1.2 Reporting a vulnerability
 

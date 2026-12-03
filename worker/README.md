@@ -2,7 +2,7 @@
 
 ## 1.1 Scope
 
-The Cloudflare Worker provides Google account sessions, owner-isolated run storage, deletion protection, encrypted per-account OpenAI-key storage, durable coaching, photos, location/weather context, publication, CSV export, private browser history and public individual-run pages.
+The Cloudflare Worker provides Google account sessions, owner-isolated run storage, deletion protection, photos, location/weather context, publication, CSV export, private browser history and public individual-run pages.
 
 D1 migrations `0001`–`0012` define the persisted schema. Production is applied through 0012; development remains preserved and write-frozen. Browser assets under `web/` are bundled and served by the Worker.
 
@@ -69,6 +69,6 @@ Add a new numbered forward migration for future changes. Migration export/import
 
 ## 1.7 Secrets and data
 
-Configuration contains public origins, resource identifiers and OAuth client IDs required by the applications. Cloudflare credentials, session secrets, coaching keyring material, user API keys, private exports and backups must remain outside Git and logs.
+Configuration contains public origins, resource identifiers and OAuth client IDs required by the applications. Cloudflare credentials, session secrets, private exports and backups must remain outside Git and logs.
 
 See the colocated `*_CONTRACT.md` files for implementation-level API invariants. Current project status belongs in the root `CURRENT_STATE.md`; historical Worker plans and deployment diaries are under `docs/history/`.

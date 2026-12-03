@@ -71,7 +71,7 @@ class MusicIndependenceTest {
                 remains(RunState.PAUSED)
                 TrackingService.send(context, TrackingService.RESUME)
                 await { TrackingService.view.value.snapshot?.state == RunState.RUNNING && !TrackingService.view.value.busy }
-                TrackingService.send(context, TrackingService.FINISH_WITHOUT_COACHING)
+                TrackingService.send(context, TrackingService.FINISH)
                 await { TrackingService.view.value.snapshot?.state == RunState.FINISHED && !TrackingService.view.value.busy }
                 playerState(PlaybackState.STATE_PAUSED)
                 playerState(PlaybackState.STATE_PLAYING)
@@ -82,7 +82,7 @@ class MusicIndependenceTest {
                 val id = runId
                 if (id != null && TrackingService.view.value.snapshot?.runId == id) {
                     if (TrackingService.view.value.snapshot?.state != RunState.FINISHED) {
-                        TrackingService.send(context, TrackingService.FINISH_WITHOUT_COACHING)
+                        TrackingService.send(context, TrackingService.FINISH)
                         await { TrackingService.view.value.snapshot?.state == RunState.FINISHED && !TrackingService.view.value.busy }
                     }
                     TrackingService.send(context, TrackingService.DISCARD, runId = id)

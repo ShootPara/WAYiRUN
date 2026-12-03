@@ -107,8 +107,8 @@ internal fun renderPhoto(source: Bitmap, s: RunSnapshot, route: List<RoutePoint>
             paint.style=Paint.Style.STROKE;paint.strokeCap=Paint.Cap.ROUND
             // Complete the outline pass before any green strokes, including retraced GPS sections.
             for(halo in listOf(true,false)) {
-                paint.color=if(halo)Color.argb(200,0,0,0) else Color.rgb(34,197,94)
-                paint.strokeWidth=max(3f,w/250)*(if(halo)2f else 1f)
+                paint.color=if(halo)Color.argb(190,0,0,0) else Color.rgb(57,255,20)
+                paint.strokeWidth=max(4f,w/180)*(if(halo)1.4f else 1f)
                 for(i in 1 until route.size) if(route[i].segmentId==route[i-1].segmentId && route[i].monotonicMs-route[i-1].monotonicMs in 1..10000) {
                     c.drawLine((left+(xs[i-1]-minX)*scale).toFloat(),(top+(ys[i-1]-minY)*scale).toFloat(),(left+(xs[i]-minX)*scale).toFloat(),(top+(ys[i]-minY)*scale).toFloat(),paint)
                 }
@@ -188,7 +188,10 @@ internal fun PhotoDialog(s: RunSnapshot, close:()->Unit, daoOverride: RunDao? = 
         catch(_:Exception) { error="Could not open that photo. Please try another." }
         finally { sourceLoading=false }
     } }
-    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if(ok) cameraPath?.let { load(Uri.fromFile(File(it))) } else cameraPath?.let { File(it).delete() } }
+    var cameraOpen by rememberSaveable { mutableStateOf(false) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) cameraOpen = true else error = "Camera access is off. Choose an existing photo or allow Camera in Android settings."
+    }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(::load) }
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
         val data=kept?.jpeg
@@ -250,22 +253,31 @@ internal fun PhotoDialog(s: RunSnapshot, close:()->Unit, daoOverride: RunDao? = 
         catch(_:Exception) {prepared=null;error="Could not prepare that photo. Please try another."}
         finally {busy=false}
     }
-    Dialog(onDismissRequest={if(!controlsBusy)done()},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxSize().testTag("photo-editor")) { Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Dialog(onDismissRequest = { if (cameraOpen) cameraOpen = false else if (!controlsBusy) done() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (cameraOpen) {
+            Surface(Modifier.fillMaxSize()) {
+                RunCamera(onCancel = { cameraOpen = false }, onCaptured = { file ->
+                    cameraOpen = false
+                    cameraPath = file.absolutePath
+                    load(Uri.fromFile(file))
+                }, onUnavailable = {
+                    cameraOpen = false
+                    error = "Could not open a camera. Choose an existing photo or try again."
+                })
+            }
+        } else Surface(Modifier.fillMaxSize().testTag("photo-editor")) { Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text("Your run photo",style=MaterialTheme.typography.headlineMedium)
             error?.let { Text(it) }
             if(controlsBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val visible=preview ?: kept?.jpeg?.let { BitmapFactory.decodeByteArray(it,0,it.size) }
             visible?.let { Image(it.asImageBitmap(),"Run photo preview",Modifier.fillMaxWidth().heightIn(max=360.dp)) }
             Button(enabled=!controlsBusy,onClick={
-                try {
-                    val file=File(File(context.cacheDir,"photos").apply {mkdirs()},"capture-${s.runId}-${UUID.randomUUID()}.jpg")
-                    cameraPath=file.absolutePath
-                    externalRunAction(s.runId)
-                    camera.launch(FileProvider.getUriForFile(context,"${context.packageName}.photos",file))
-                } catch(_:Exception) {externalRunAction(null);error="No camera is available. Choose an existing photo instead."}
+                error = null
+                if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) cameraOpen = true
+                else cameraPermission.launch(android.Manifest.permission.CAMERA)
             }) { Text(if(source==null) "Take Photo" else "Retake") }
-            Text("Use the camera's switch button for front or rear camera.")
             OutlinedButton(enabled=!controlsBusy,onClick={
                 try { externalRunAction(s.runId);picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 catch(_:Exception) {externalRunAction(null);error="Could not open the photo picker. Please try again."}

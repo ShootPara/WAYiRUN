@@ -13,8 +13,6 @@ import com.example.runningapp.domain.*
 import com.example.runningapp.storage.*
 import com.example.runningapp.account.SessionStore
 import com.example.runningapp.sync.SyncScheduler
-import com.example.runningapp.coaching.CoachingView
-import com.example.runningapp.coaching.PostRunCoaching
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +25,6 @@ import java.util.UUID
 data class TrackingView(
     val snapshot: RunSnapshot? = null, val interrupted: Boolean = false, val distanceAvailable: Boolean = false,
     val ready: Boolean = false, val busy: Boolean = false, val error: String? = null,
-    val coaching: CoachingView = CoachingView(),
     val achievements: List<Achievement> = emptyList(),
 )
 
@@ -47,7 +44,6 @@ class TrackingService : Service() {
     private val clock = RunClock { RunTime(SystemClock.elapsedRealtime(), System.currentTimeMillis()) }
     private lateinit var sensors: SensorAdapters
     private lateinit var cues: RunCues
-    private lateinit var coaching: PostRunCoaching
     private lateinit var repository: RunRepository
     private var actionError: String? = null
     private var finishAwards: List<Achievement> = emptyList()
@@ -72,10 +68,6 @@ class TrackingService : Service() {
         super.onCreate()
         sensors = sensorFactory(this)
         cues = RunCues(this) { messages.trySend(Message.AudioIdle) }
-        coaching = PostRunCoaching(this, scope, { cues.isPlaying }) {
-            if (loaded) publish()
-            messages.trySend(Message.AudioIdle)
-        }
         repository = RunRepository(RunDatabase.get(this).runs())
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WAYiRUN:tracking")
         wakeLock.setReferenceCounted(false)
@@ -167,7 +159,6 @@ class TrackingService : Service() {
                         try {
                             check(repository.discard(saved.runId, owner))
                             com.example.runningapp.health.HealthScheduler.enqueue(this)
-                            coaching.cancel()
                             SyncScheduler.enqueue(this)
                             cues.cancel()
                             controller = null; input = null; lastSaved = null; interrupted = false
@@ -236,8 +227,8 @@ class TrackingService : Service() {
                     input?.reset()
                     result = TrackingResult(controller!!.resume())
                 }
-                DISMISS_COACHING -> { coaching.dismiss(); finishAwards=emptyList() }
-                FINISH, FINISH_WITHOUT_COACHING -> if (controller != null) {
+                DISMISS_AWARDS -> finishAwards = emptyList()
+                FINISH -> if (controller != null) {
                     sensors.stop(); listening = false; input?.reset()
                     result = TrackingResult(controller!!.finish())
                 }
@@ -307,15 +298,11 @@ class TrackingService : Service() {
                         val dao=RunDatabase.get(this).runs()
                         dao.rebuildAchievements(cloudOwner,owner).filter { it.runId==s.runId }
                     }.getOrDefault(emptyList())
-                    // Coaching setup failure must never turn a committed finish into a storage error.
-                    val selected = message.action == FINISH
-                    if (selected && cloudOwner != null) runCatching { RunDatabase.get(this).runs().queueCoaching(s.runId, requireNotNull(cloudOwner)) }
-                    runCatching { coaching.start(s.runId, cloudOwner, selected) }
                 }
             }
         }
         publish()
-        if ((controller?.snapshot()?.state == RunState.FINISHED && !cues.isPlaying && !coaching.view.busy) || controller == null) {
+        if ((controller?.snapshot()?.state == RunState.FINISHED && !cues.isPlaying) || controller == null) {
             if (foregroundStarted) { stopForeground(STOP_FOREGROUND_REMOVE); foregroundStarted = false }
         } else if (foregroundStarted) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
     }
@@ -360,12 +347,12 @@ class TrackingService : Service() {
     private fun capabilities() = "${activityAllowed()}:${locationAllowed()}"
 
     private fun publish() {
-        view.value = TrackingView(controller?.snapshot(), interrupted, input?.distanceAvailable == true, true, error = actionError, coaching = coaching.view,
+        view.value = TrackingView(controller?.snapshot(), interrupted, input?.distanceAvailable == true, true, error = actionError,
             achievements = if(controller?.snapshot()?.state==RunState.FINISHED) finishAwards.filter { it.runId==controller?.snapshot()?.runId } else emptyList())
     }
 
     private fun clearFinishedRun() {
-        coaching.cancel(); cues.cancel()
+        cues.cancel()
         controller = null; input = null; lastSaved = null; interrupted = false
         cloudOwner = null; finishAwards = emptyList()
     }
@@ -401,7 +388,7 @@ class TrackingService : Service() {
     private fun releaseWakeLock() { if (wakeLock.isHeld) wakeLock.release() }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
-        sensors.stop(); releaseWakeLock(); cues.close(); coaching.cancel(); scope.cancel(); messages.close()
+        sensors.stop(); releaseWakeLock(); cues.close(); scope.cancel(); messages.close()
         view.value = view.value.copy(ready = false, busy = false)
         super.onDestroy()
     }
@@ -416,8 +403,7 @@ class TrackingService : Service() {
         const val PAUSE = "pause"
         const val RESUME = "resume"
         const val FINISH = "finish"
-        const val FINISH_WITHOUT_COACHING = "finish-without-coaching"
-        const val DISMISS_COACHING = "dismiss-coaching"
+        const val DISMISS_AWARDS = "dismiss-awards"
         const val DISCARD = "discard"
         private const val RUN_ID = "run-id"
         private const val SETTINGS = "settings"

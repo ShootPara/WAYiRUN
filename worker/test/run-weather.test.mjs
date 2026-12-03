@@ -230,7 +230,7 @@ test("native Workers fetch accepts the request and never follows provider redire
   {type:"ESModule",path:"weather-runtime/environment.js",contents:readFileSync(new URL("../build/environment.js",import.meta.url),"utf8")},
   // This helper-level harness does not invoke the handler's auth/archive dependencies.
   {type:"ESModule",path:"weather-runtime/auth.js",contents:"const unused=()=>{throw Error('not used')}; export {unused as accessGuard,unused as sessionAccount,unused as reply,unused as smallJson};"},
-  {type:"ESModule",path:"weather-runtime/coaching-context.js",contents:"export const readVerifiedRun=()=>{throw Error('not used')}; export class CoachingDataError extends Error {}"},
+  {type:"ESModule",path:"weather-runtime/verified-run.js",contents:"export const readVerifiedRun=()=>{throw Error('not used')}; export class ArchiveDataError extends Error {}"},
  ],outboundService:async request=>{
   calls++;assert.equal(new URL(request.url).host,"api.open-meteo.com");
   return mode==="success"?Response.json(payload()):new Response(null,{status:302,headers:{Location:"https://redirect-destination.invalid/"}});

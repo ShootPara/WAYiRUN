@@ -3,7 +3,6 @@ import {handlePublication} from "./publication.js";
 import publicPhotoScript from "../web/public-photo.browserjs";
 import { handleAuth, reply, smallJson, hash, SESSION_SECONDS, type AuthEnv } from "./auth.js";
 import { handleRuns } from "./runs.js";
-import { handleCoachingHistory } from "./coaching-history.js";
 import page from "../web/index.html";
 import script from "../web/app.browserjs";
 import style from "../web/style.css";
@@ -39,7 +38,7 @@ function protect(response: Response, nonce: string): Response {
   out.headers.set("X-Content-Type-Options", "nosniff");
   out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   out.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-  out.headers.set("Content-Security-Policy", `default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'nonce-${nonce}' https://accounts.google.com/gsi/style; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' https://*.googleusercontent.com data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
+  out.headers.set("Content-Security-Policy", `default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'nonce-${nonce}' https://accounts.google.com/gsi/style; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' https://*.googleusercontent.com data: blob:; media-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
   return out;
 }
 export async function handleBrowser(request: Request, env: AuthEnv): Promise<Response> {
@@ -66,8 +65,7 @@ async function route(request: Request, env: AuthEnv, nonce: string): Promise<Res
   const runs = /^\/web-api\/runs(?:\/[0-9a-f-]+(?:\/chunks\/(0|[1-9][0-9]*))?)?$/.test(path);
   const photo = /^\/web-api\/photos\/[0-9a-f-]+(?:\/image)?$/.test(path);
   const publication = /^\/web-api\/publications\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(path);
-  const coaching = /^\/web-api\/coaching-history\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(path);
-  if (!auth && !runs && !coaching && !photo && !publication && path !== "/web-api/config") return reply({ error: "not_found" }, 404);
+  if (!auth && !runs && !photo && !publication && path !== "/web-api/config") return reply({ error: "not_found" }, 404);
   const deleting = request.method === "DELETE" && /^\/web-api\/runs\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(path);
   const publishing = publication && request.method === "PUT";
   const mutating = publishing || deleting || ["/web-api/challenge", "/web-api/google", "/web-api/logout"].includes(path);
@@ -100,7 +98,7 @@ async function route(request: Request, env: AuthEnv, nonce: string): Promise<Res
     headers.set("Authorization", `Bearer ${token}`);
   }
   const forwarded = new Request(`${origin}${auth ?? path.replace("/web-api/", "/api/")}${url.search}`, { method: request.method, headers, ...(body ? { body } : {}) });
-  const response = auth ? await handleAuth(forwarded, env) : publication ? await handlePublication(forwarded,env) : photo ? await handlePhotos(forwarded,env) : coaching ? await handleCoachingHistory(forwarded, env) : await handleRuns(forwarded, env);
+  const response = auth ? await handleAuth(forwarded, env) : publication ? await handlePublication(forwarded,env) : photo ? await handlePhotos(forwarded,env) : await handleRuns(forwarded, env);
   if (path === "/web-api/account" && response.ok) {
     const token = cookie(request, sessionName)!;
     const now = Math.floor(Date.now() / 1000);

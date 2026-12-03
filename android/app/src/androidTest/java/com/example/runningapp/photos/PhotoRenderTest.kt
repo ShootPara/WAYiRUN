@@ -28,7 +28,7 @@ class PhotoRenderTest {
         for(y in 0 until bitmap.height) {
             if((600..960).any { x ->
                 val color=bitmap.getPixel(x,y)
-                Color.green(color)>140 && Color.green(color)>Color.red(color)+60 && Color.green(color)>Color.blue(color)+40
+                Color.green(color)>225 && Color.green(color)>Color.red(color)+100 && Color.green(color)>Color.blue(color)+100
             }) greenRows++
         }
         assertTrue("Dense/retraced route stays green along its length",greenRows>250)
@@ -82,7 +82,7 @@ class PhotoRenderTest {
                 val routeHeight=size*.004/(.02*kotlin.math.cos(Math.toRadians(.002)))
                 assertTrue("Route was rendered",maxX>=minX)
                 assertEquals((w-size-w*.07f+size/2).toDouble(),(minX+maxX)/2.0,3.0)
-                assertEquals(size.toDouble(),(maxX-minX).toDouble(),10.0)
+                assertEquals(size.toDouble(),(maxX-minX).toDouble(),12.0)
                 assertEquals(routeHeight,(maxY-minY).toDouble(),10.0)
                 assertEquals((h-panel+(panel-creditHeight)/2).toDouble(),(minY+maxY)/2.0,3.0)
                 assertTrue("Route is below panel top",minY>=h-panel)
