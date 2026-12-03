@@ -234,7 +234,7 @@ class AutoPauseServiceTest {
                     }
                     if (mode == RunMode.INDOOR) {
                         assertEquals(RunState.RUNNING, TrackingService.view.value.snapshot!!.state)
-                        assertFalse(TrackingService.view.value.distanceAvailable)
+                        assertNull(TrackingService.view.value.distanceSource)
                     } else {
                         assertEquals(PauseReason.AUTOMATIC, TrackingService.view.value.snapshot!!.pauseReason)
                         repeat(4) {

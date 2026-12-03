@@ -87,14 +87,19 @@ let account = null, runs = new Map(), next = null, selected = null, generation =
 let staged = { key: null, chunks: new Map() };
 let controller = new AbortController();
 let exporting = false;
-let deleting = false, loading = false;
+let deleting = false, loading = false, managing = false;
 const chosen = new Set();
 let confirmedIds = [];
+let lastOpenedRun = null;
 function updateControls() {
   const busy=exporting||deleting||loading;
-    for(const id of ["refresh","more","units","export","achievements"])$(id).disabled=busy;
+  for(const id of ["refresh","more","units","export","achievements","manage"])$(id).disabled=busy;
   for(const control of $("runs").querySelectorAll("button,input"))control.disabled=busy;
-  $("delete-selected").disabled=busy||chosen.size===0;
+  $("delete-selected").disabled=busy||!managing||chosen.size===0;
+  $("selection-actions").hidden=!managing;
+  $("select-column").hidden=!managing;
+  $("manage").setAttribute("aria-expanded", String(managing));
+  $("manage").textContent=managing?"Done managing":"Manage runs";
   $("selection-count").textContent=chosen.size?`${chosen.size} selected`:"Select runs to delete";
 }
 function exportControls(busy) {
@@ -157,6 +162,12 @@ $("cancel-export").addEventListener("click",()=>{
   generation++;controller.abort();controller=new AbortController();staged={key:null,chunks:new Map()};
   exportControls(false);message("Export cancelled. No file was downloaded.");
 });
+$("manage").addEventListener("click",()=>{
+  if(exporting||deleting||loading)return;
+  managing=!managing;
+  if(!managing)chosen.clear();
+  renderHistory();
+});
 $("delete-selected").addEventListener("click",()=>{
   if(exporting||deleting||loading)return;
   confirmedIds=[...chosen].filter(id=>runs.has(id));
@@ -191,14 +202,14 @@ $("confirm-delete").addEventListener("click",async()=>{
   if(current===generation){
     deleting=false;updateControls();
     message(`${completed} run${completed===1?"":"s"} deleted.${failed?` ${ids.length-completed} not confirmed deleted and still selected. ${lastError} Retry Delete selected or refresh to check.`:" Phones will remove their copies when they next sync. Downloaded exports are unchanged."}`);
-    $(chosen.size?"delete-selected":"refresh").focus();
+    $(chosen.size?"delete-selected":"manage").focus();
   }
 });
 const unit = () => $("units").value === "MILES" ? { meters: 1609.344, label: "mi" } : { meters: 1000, label: "km" };
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 function check(value) { if (!value) throw new Error("This run could not be verified. Its saved data is unchanged."); }
 function message(text = "") { $("message").textContent = text; }
-function reset() { $("achievement-list").replaceChildren();$("achievement-panel").hidden=true;clearPhoto();deleting=false;loading=false;chosen.clear();confirmedIds=[];$("delete-dialog").close();exportControls(false); clearMap(); generation++; controller.abort(); controller = new AbortController(); runs.clear(); next = null; selected = null; staged = {key:null,chunks:new Map()}; $("runs").replaceChildren(); $("splits").replaceChildren(); $("settings").replaceChildren(); $("totals").replaceChildren(); $("detail-totals").replaceChildren(); $("detail").hidden = true; }
+function reset() { $("achievement-list").replaceChildren();$("achievement-panel").hidden=true;clearPhoto();deleting=false;loading=false;managing=false;lastOpenedRun=null;chosen.clear();confirmedIds=[];$("delete-dialog").close();exportControls(false); clearMap(); generation++; controller.abort(); controller = new AbortController(); runs.clear(); next = null; selected = null; staged = {key:null,chunks:new Map()}; $("runs").replaceChildren(); $("splits").replaceChildren(); $("settings").replaceChildren(); $("totals").replaceChildren(); $("detail-totals").replaceChildren(); $("detail").hidden = true; }
 async function api(path, method = "GET", body) {
   const signal=controller.signal;
   const send=()=>fetch(`/web-api/${path}`, {method, credentials:"same-origin", cache:"no-store", signal,
@@ -234,12 +245,29 @@ function renderHistory() {
   $("runs").replaceChildren(); let meters=0,time=0;
   for (const run of [...runs.values()].sort((a,b)=>b.summary.startedUtcMs-a.summary.startedUtcMs)) {
     const s=run.summary;meters+=s.distanceMeters;time+=s.activeDurationMs;
-    const row=document.createElement("tr"), name=document.createElement("td"), button=document.createElement("button");
-    const selection=document.createElement("td"),checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=chosen.has(run.runId);
-    checkbox.setAttribute("aria-label",`Select run ${date(s.startedUtcMs)}`);
-    checkbox.addEventListener("change",()=>{if(checkbox.checked)chosen.add(run.runId);else chosen.delete(run.runId);updateControls();});selection.append(checkbox);
-    button.textContent=date(s.startedUtcMs); button.addEventListener("click",()=>openRun(run));name.append(button);
-    row.append(selection,name,cell(s.mode==="INDOOR"?"Indoor":"Outdoor"),cell(distance(s.distanceMeters)),cell(duration(s.activeDurationMs)),cell(pace(s.activeDurationMs,s.distanceMeters)));$("runs").append(row);
+    const row=document.createElement("tr");
+    const open=document.createElement("button");
+    const runDate=date(s.startedUtcMs);
+    open.type="button";
+    open.textContent="Open";
+    open.setAttribute("aria-label",`Open run from ${runDate}`);
+    open.dataset.runId=run.runId;
+    open.addEventListener("click",()=>{lastOpenedRun=run.runId;openRun(run);});
+    const action=document.createElement("td");
+    action.append(open);
+    const extra=[duration(s.activeDurationMs),s.mode==="INDOOR"?"Indoor":"Outdoor",pace(s.activeDurationMs,s.distanceMeters)]
+      .map(value=>{const column=cell(value);column.className="history-extra";return column;});
+    row.append(cell(runDate),cell(distance(s.distanceMeters)),...extra,action);
+    if(managing){
+      const selection=document.createElement("td"),checkbox=document.createElement("input");
+      checkbox.type="checkbox";
+      checkbox.checked=chosen.has(run.runId);
+      checkbox.setAttribute("aria-label",`Select run from ${runDate}`);
+      checkbox.addEventListener("change",()=>{if(checkbox.checked)chosen.add(run.runId);else chosen.delete(run.runId);updateControls();});
+      selection.append(checkbox);
+      row.append(selection);
+    }
+    $("runs").append(row);
   }
   metrics($("totals"),meters,time);$("empty").hidden=runs.size>0;$("more").hidden=!next;
   $("empty").textContent=next?"No runs remain on this page. Load more runs to continue.":"No synced runs yet. Finish a run in WAYiRUN and let it sync to this account.";
@@ -345,6 +373,9 @@ async function setupSignIn(){
 $("signin-retry").addEventListener("click",setupSignIn);
 $("logout").addEventListener("click",async()=>{reset();$("history").hidden=true;message("Signing out…");try{await json("logout","POST");account=null;$("profile").hidden=true;$("name").textContent="";$("avatar").removeAttribute("src");$("welcome").hidden=false;window.google?.accounts?.id.disableAutoSelect();message();await setupSignIn();}catch(error){message(error.message);}});
 $("refresh").addEventListener("click",()=>loadHistory());$("more").addEventListener("click",()=>loadHistory(true));
-$("back").addEventListener("click",()=>{clearPhoto();clearMap();generation++;selected=null;$("detail").hidden=true;$("history").hidden=false;message();});
+$("back").addEventListener("click",()=>{clearPhoto();clearMap();generation++;selected=null;$("detail").hidden=true;$("history").hidden=false;message();
+  const returnTo=[...$("runs").querySelectorAll("button")].find(button=>button.dataset.runId===lastOpenedRun);
+  (returnTo||$("manage")).focus();
+});
 $("units").addEventListener("change",()=>{renderHistory();if(selected)renderDetail();});
 try{await signedIn();}catch{account=null;$("history").hidden=true;await setupSignIn();}

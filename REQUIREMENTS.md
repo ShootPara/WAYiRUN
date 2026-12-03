@@ -1,6 +1,6 @@
 # 1 WAYiRUN requirements
 
-Version 1.1.0
+Version 1.2.0
 
 Updated December 3, 2026.
 
@@ -29,19 +29,19 @@ Pre-account runs MUST remain local until the user explicitly adds existing runs 
 
 The new-run screen MUST show the current profile, indoor/outdoor selection, none/time/distance goal selection, applicable target, playlist-open action, run-type and connectivity indicators, and a prominent START RUNNING action.
 
-Units, countdown, stride, announcements, auto-pause, appearance, permissions, account actions, synchronization, and Health Connect MUST stay behind the gear. Settings MUST save automatically without a Save button. Settings changes MUST NOT alter an active or recovered run's captured behavior.
+When no unit is saved, New Run MUST show Miles and Kilometers beside Start and persist the selection. Invalid goal inputs MUST be explained beside the target. Countdown, stride, announcements, auto-pause, appearance, permissions, account actions, synchronization, and Health Connect MUST stay behind the gear. Settings MUST save automatically without a Save button. Settings changes MUST NOT alter an active or recovered run's captured behavior.
 
 Stride MUST accept centimeters or inches per counted step, start blank, and never substitute an invented value. Time-only or GPS tracking MUST remain possible without stride.
 
 Dark appearance MUST be selectable. Units MUST support miles and kilometers.
 
-Startup MUST request only applicable location, physical-activity, and notification permissions. Permission requests MUST NOT repeat on focus changes, activity returns, or configuration recreation. Denial MUST NOT block time-only running. Manual request and system-settings actions MUST remain available in settings.
+Starting a run MAY request applicable location, physical-activity, and notification permissions in context. Indoor starts MUST NOT prompt for location. Permission requests MUST NOT repeat on focus changes, activity returns, configuration recreation, or subsequent starts after denial. Denial MUST NOT block time-only running. Manual request and system-settings actions MUST remain available in settings.
 
 ## 1.5 Run goals and entry
 
 Goal types MUST be exactly None, Time, and Distance. Reaching a goal MUST announce current active time, distance, and average pace, then continue tracking until the user finishes.
 
-The app MUST permit starting without internet, GPS, stride, or a usable distance sensor. When no distance source is usable, the timer MUST continue, distance MUST remain honest, and the active UI MUST show that distance is unavailable.
+The app MUST permit starting without internet, GPS, stride, or a usable distance sensor. When no distance source is usable, the timer MUST continue, distance MUST remain honest, and the active UI MUST show that distance is unavailable. Live tracking MUST identify GPS distance, step distance or time only independently of connectivity or sign-in. If tracking loses its source, it MUST distinguish previously recorded distance from current measurement.
 
 ## 1.6 Tracking and retained data
 
@@ -79,9 +79,9 @@ Transitions MUST NOT be backdated. Existing accounting excludes late counter bat
 
 The active screen MUST show active time, distance or honest unavailability, average pace, and split information with a large pause/resume control. An active basemap is not required.
 
-Finishing MUST require a swipe confirmation. The run MUST be committed before the finish cue and celebration.
+Finishing MUST require a completed swipe while paused or explicit confirmation after tapping Finish. Pause and Resume MUST remain reachable at large font sizes. The run MUST be committed before the finish cue and celebration.
 
-Finish MUST support achievement celebration, summary, optional photo, sharing controls, discard, and New Run.
+Finish MUST support achievement celebration, summary, optional photo, sharing controls, deletion confirmation and return to New Run. The summary MUST lead with the saved result and place the photo and Done actions before details. It MUST distinguish a saved local run from an owned run eligible for sync.
 
 ## 1.10 Audio and music
 
@@ -113,15 +113,17 @@ The finish summary MUST allow camera, system image picker, cancel/skip, retake, 
 
 Selectable overlays MUST support time, distance, pace, actual recorded route, and available run-start weather. The photo route MUST have a bright green center with a narrow contrast outline. Route overlays MUST preserve gaps and MUST NOT use a basemap or dark map rectangle. Indoor/no-route/weather-unavailable cases MUST remain usable without invented content.
 
-Weather MUST attempt lookup near run start for indoor and outdoor runs using an available, permission-derived location, without blocking tracking. Captured start context and successful weather MUST persist for connection retries during the run and later photo use. Indoor weather MUST NOT enable GPS route tracking. Missing location or connectivity MUST remain honest. Older outdoor runs MAY use archive-derived start context. Weather MUST retain visible provider/license attribution, and its photo icon MUST have a semitransparent white circle behind it. Keeping or saving a photo MUST NOT publish the run.
+Weather MUST attempt lookup near run start for indoor and outdoor runs using an available, permission-derived location, without blocking tracking. Captured start context and successful weather MUST persist for connection retries during the run and later photo use. Indoor weather MUST NOT enable GPS route tracking. Missing location or connectivity MUST remain honest. Older outdoor runs MAY use archive-derived start context. Weather MUST retain visible provider/license attribution, and its photo icon MUST have a semitransparent white circle behind it. Keeping a photo on the run and saving a separate JPEG through the Android document picker MUST NOT publish the run. The editor MUST identify those destinations separately. Weather temperature text MUST have a contrast backing.
 
 ## 1.14 History, route graphics, publication, export, and deletion
 
-Private web history MUST provide completed runs, loaded-scope totals, unit selection, details, settings, splits, route, photo, achievements, export, and deliberate deletion.
+New Run MUST offer up to five recent runs for the selected owner or local scope, with date, distance, time, local photo status, and a path to full web history. Recent runs MUST open offline when their recording is on the phone.
+
+Private web history MUST provide completed runs, loaded-scope totals, unit selection, details, settings, splits, route, photo, achievements, export, and deliberate deletion. The web list MUST give each run an explicit Open action and expose bulk deletion in Manage runs.
 
 Route displays MUST use provider-independent route noodles with preserved gaps and start/finish markers. Leaflet, OpenStreetMap tiles, Mapbox, and other basemaps MUST NOT be restored. Coarse city/region MAY be shown with appropriate source attribution; public raw coordinates MUST NOT be exposed.
 
-Runs MUST remain private by default. An explicit run-link or image-share attempt MUST record publication intent even if an Android chooser is later cancelled. A public short link MUST be offered only after confirmed publication. Public pages MUST expose only the selected run. Photo visibility and unsharing MUST be independent; deletion MUST revoke public access.
+Runs MUST remain private by default. Before an action publishes a private run, Android MUST explain the public page and the effect of cancelling the chooser. Confirming a run-link or image-share attempt MUST record publication intent even if an Android chooser is later cancelled. A public short link MUST be offered only after confirmed publication. Public pages MUST expose only the selected run. Photo visibility and unsharing MUST be independent; deletion MUST revoke public access.
 
 Export MUST produce one complete CSV containing retained run summaries and reconstructable detailed records, including settings, samples, route, splits, intervals, segments, achievements, photos, and integrity fields where present. Secrets MUST never be exported.
 

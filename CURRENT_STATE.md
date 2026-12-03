@@ -1,6 +1,6 @@
 # 1 WAYiRUN current state
 
-Version 1.1.0
+Version 1.2.0
 Status: Current source and environment snapshot
 Snapshot date: December 3, 2026
 
@@ -75,7 +75,7 @@ All 38 focused instrumentation tests passed across camera capture, JPEG renderin
 
 ## 1.8 October 21 reliability follow-up
 
-The working source preserves the exact finish/photo run across repeated activity returns and saved-state recreation. New Run offers View previous run for the most recent completed run in the selected account or local scope; ordinary reopening still starts on New Run. Encrypted session reads allow AtomicFile backup recovery and retain the saved file after transient storage or keystore failures. These entry/session changes require no migration; the separate weather changes below introduce new migrations.
+The working source preserves the exact finish/photo run across repeated activity returns and saved-state recreation. At that checkpoint, New Run offered View previous run for the most recent completed run in the selected account or local scope; ordinary reopening still starts on New Run. Encrypted session reads allow AtomicFile backup recovery and retain the saved file after transient storage or keystore failures. These entry/session changes require no migration; the separate weather changes below introduce new migrations.
 
 JVM tests (127), debug assembly, instrumentation assembly and lint (zero errors, 21 warnings) passed. All 18 targeted emulator tests passed across the session/storage run and final lifecycle rerun, including repeated photo-editor returns, explicit previous-run reopening and owner isolation. The initial emulator System UI hang and a photo-close timing regression were resolved before the final lifecycle pass. Physical confirmation of the reported camera/login interruption and access to the affected phone's local database remain outstanding; see `OPEN_WORK.md` section 1.1.1. The Android changes have not been installed on the owner's phone; the separate server rollout is recorded below.
 
@@ -94,3 +94,11 @@ Verification passed: 176 Worker tests and production-target dry-run, 127 Android
 The supplied photo exposed a rendering defect on dense/retraced routes: drawing each segment's black outline immediately before its green center allowed later outlines to cover earlier green strokes. The renderer now completes the entire outline pass before drawing any green route strokes. Gap handling, scale and placement are unchanged. Existing rendered JPEGs are not rewritten; correcting one requires rendering again from its source photo.
 
 Verification passed: 127 JVM tests, debug build/lint, all six emulator photo-rendering tests (including a 2,001-point out-and-back regression), signed release build, production-readiness checks and signature verification. October 21 signed candidate: ignored `android/app/build/outputs/apk/release/WAYiRUN-2026-10-21-route-fix.apk`, including all preceding fixes. No additional server deployment or database change is needed. Physical-phone installation and rerendering the supplied photo remain unverified.
+
+## 1.11 UX remediation
+
+New Run offers first-run unit selection beside Start, requests applicable permissions at the first relevant start, and lists up to five recent runs for the selected account or local owner. Tracking identifies the measurement source independently of network and account status. Pause and Resume stay in reach below the live metrics. Finish supports swipe or a confirmation dialog. The saved result leads the summary, with photo and Done actions before sharing and splits. Deletion is confirmed from the summary menu.
+
+The photo editor distinguishes keeping a photo on the run from saving a JPEG file. Before sharing a photo or publishing a private run link, Android explains that publication can proceed if the chooser is cancelled. Both temperature labels have a dark translucent backing. Web history prioritizes opening runs and puts bulk deletion behind Manage runs. No database migration is needed for these changes.
+
+On the Android 15 emulator, denying notifications and location still allowed timed runs to finish and save. With Wi-Fi and mobile data disabled, the second-most-recent run reopened with its recorded time. Fixture browser checks covered opening and managing history at desktop and phone widths, cancellation, publication and revocation. Physical-phone and TalkBack acceptance remain open.

@@ -48,11 +48,11 @@ class RunEntryTest {
                 assertEquals(id, TrackingService.view.value.snapshot?.runId)
                 TrackingService.send(context, TrackingService.DISMISS_AWARDS)
                 await { !TrackingService.view.value.busy && TrackingService.view.value.achievements.isEmpty() }
-                compose.onNodeWithText("Take / choose a run photo").performScrollTo().performClick()
+                compose.onNodeWithText("Add photo").performScrollTo().performClick()
                 val pickerIntent = ActivityResultContracts.PickVisualMedia().createIntent(context,
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 val pickerPackage = requireNotNull(pickerIntent.resolveActivity(context.packageManager)).packageName
-                compose.onNodeWithText("Choose Existing Photo").performScrollTo().performClick()
+                compose.onNodeWithText("Choose existing photo").performScrollTo().performClick()
                 val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
                 // Losing focus precedes the picker window becoming ready to receive Back.
                 await { activity.state != Lifecycle.State.RESUMED &&
@@ -77,7 +77,11 @@ class RunEntryTest {
                 await { TrackingService.view.value.snapshot == null && !TrackingService.view.value.busy }
                 runBlocking { assertNotNull(RunDatabase.get(context).runs().get(id)) }
 
-                compose.onNodeWithText("View previous run").performScrollTo().performClick()
+                val recentTag = "recent-run-$id"
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithTag(recentTag, useUnmergedTree = true).fetchSemanticsNodes().size == 1
+                }
+                compose.onNodeWithTag(recentTag, useUnmergedTree = true).performScrollTo().performTouchInput { click() }
                 await { TrackingService.view.value.snapshot?.runId == id && !TrackingService.view.value.busy }
                 TrackingService.send(context, TrackingService.NEW)
                 await { TrackingService.view.value.snapshot == null && !TrackingService.view.value.busy }

@@ -37,7 +37,7 @@ class PhotoEditorTest {
         compose.waitUntil(15000) {compose.onAllNodesWithTag("photo-overlay-Weather").fetchSemanticsNodes().any {!it.config.contains(SemanticsProperties.Disabled)}}
         ready()
         compose.onNodeWithTag("photo-overlay-Weather").performScrollTo().assertIsOn()
-        compose.onNodeWithText("Keep Photo").performScrollTo().performClick()
+        compose.onNodeWithText("Keep on this run").performScrollTo().performClick()
         assertNotNull(saved().weather);assertEquals(0,api.calls)
     }
 
@@ -77,7 +77,7 @@ class PhotoEditorTest {
         if(restoration!=null)restoration.setContent(content) else compose.setContent(content)
     }
     private fun ready() {
-        compose.waitUntil(15000) {compose.onAllNodesWithText("Keep Photo").fetchSemanticsNodes().any { !it.config.contains(SemanticsProperties.Disabled) }}
+        compose.waitUntil(15000) {compose.onAllNodesWithText("Keep on this run").fetchSemanticsNodes().any { !it.config.contains(SemanticsProperties.Disabled) }}
     }
     private fun saved(): RunPhoto {
         compose.waitUntil(15000) {runBlocking {dao.photo(snapshot.runId)!=null}}
@@ -94,7 +94,7 @@ class PhotoEditorTest {
     @Test fun keepWhileWeatherPendingIgnoresLateResult() {
         val gate=CompletableDeferred<JSONObject>();val api=WeatherFakeApi().apply {respond={gate.await()}}
         show(api);ready();compose.waitUntil(15000) {api.calls==1}
-        compose.onNodeWithText("Keep Photo").performScrollTo().performClick()
+        compose.onNodeWithText("Keep on this run").performScrollTo().performClick()
         val first=saved();assertNull(first.weather);assertFalse(JSONObject(first.options).getBoolean("weather"))
         gate.complete(JSONObject().put("weather",JSONObject(weatherFixture())))
         compose.waitForIdle()
@@ -109,8 +109,8 @@ class PhotoEditorTest {
         ready();restoration.emulateSavedInstanceStateRestore();ready()
         compose.onNodeWithText("Your run photo").performScrollTo();capture("weather-editor-preview")
         compose.onNodeWithTag("photo-overlay-Weather").performScrollTo().assertIsOn();capture("weather-editor-controls")
-        compose.onNodeWithText("Keep Photo").performScrollTo();capture("weather-editor-keep")
-        compose.onNodeWithText("Keep Photo").performScrollTo().performClick()
+        compose.onNodeWithText("Keep on this run").performScrollTo();capture("weather-editor-keep")
+        compose.onNodeWithText("Keep on this run").performScrollTo().performClick()
         val photo=saved();assertEquals(1,api.calls)
         assertEquals(JSONObject(weatherFixture()).toString(),JSONObject(photo.weather!!).toString())
         assertEquals(photo.weather,String(java.util.Base64.getDecoder().decode(photoUploadHeaders(photo)["X-Photo-Weather"]),Charsets.UTF_8))
@@ -125,7 +125,7 @@ class PhotoEditorTest {
         runBlocking {dao.putOperation(dao.operation(snapshot.runId)!!.copy(status="SYNCED"))}
         compose.waitUntil(15000) {api.calls==1};ready()
         compose.onNodeWithTag("photo-overlay-Weather").performScrollTo().performClick()
-        ready();compose.onNodeWithText("Keep Photo").performScrollTo().performClick()
+        ready();compose.onNodeWithText("Keep on this run").performScrollTo().performClick()
         val photo=saved();assertNull(photo.weather);assertFalse(JSONObject(photo.options).getBoolean("weather"))
     }
 
@@ -136,7 +136,7 @@ class PhotoEditorTest {
         compose.waitUntil(10000) {compose.onAllNodesWithText(photoSyncMessage("REJECTED")).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(photoSyncMessage("REJECTED")).performScrollTo().assertIsDisplayed()
         runBlocking {dao.photoUploadResult(snapshot.runId,"saved","alice",true,null)}
-        compose.waitUntil(10000) {compose.onAllNodesWithText("Saved on this phone and in your account.").fetchSemanticsNodes().isNotEmpty()}
+        compose.waitUntil(10000) {compose.onAllNodesWithText("Photo kept on this run and synced to your account.").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText(photoSyncMessage("REJECTED")).assertDoesNotExist()
     }
 
@@ -168,7 +168,7 @@ class PhotoEditorTest {
         show(api,restoration);ready()
         compose.waitUntil(15000) {compose.onAllNodesWithText("Weather request timed out.",substring=true).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("Retry weather").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Keep Photo").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Keep on this run").performScrollTo().assertIsEnabled()
         restoration.emulateSavedInstanceStateRestore();ready()
         assertEquals(1,api.calls)
         compose.waitUntil(20000) {compose.onAllNodesWithText("Retry weather").fetchSemanticsNodes().any {!it.config.contains(SemanticsProperties.Disabled)}}
@@ -176,7 +176,7 @@ class PhotoEditorTest {
         compose.onNodeWithText("Retry weather").performScrollTo().performClick()
         compose.waitUntil(15000) {compose.onAllNodesWithTag("photo-overlay-Weather").fetchSemanticsNodes().any {!it.config.contains(SemanticsProperties.Disabled)}}
         assertEquals(2,api.calls);ready()
-        compose.onNodeWithText("Keep Photo").performScrollTo().performClick()
+        compose.onNodeWithText("Keep on this run").performScrollTo().performClick()
         assertNotNull(saved().weather)
     }
 
@@ -186,10 +186,10 @@ class PhotoEditorTest {
         show(api,keepOpen=true);ready()
         compose.waitUntil(15000) {compose.onAllNodesWithText("Weather unavailable. Retry in",substring=true).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("Retry weather").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Keep Photo").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("Keep on this run").performScrollTo().assertIsEnabled().performClick()
         val photo=saved();assertNull(photo.weather);assertFalse(JSONObject(photo.options).getBoolean("weather"))
-        compose.waitUntil(15000) {compose.onAllNodesWithText("Save photo").fetchSemanticsNodes().isNotEmpty()}
-        compose.onNodeWithText("Save photo").performScrollTo().assertIsEnabled()
+        compose.waitUntil(15000) {compose.onAllNodesWithText("Save a file").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Save a file").performScrollTo().assertIsEnabled()
         assertEquals(1,api.calls)
     }
 }

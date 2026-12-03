@@ -105,6 +105,10 @@ data class RunPhoto(@PrimaryKey val runId: String, val revision: String, val jpe
 @Entity(tableName = "health_exports")
 data class HealthExport(@PrimaryKey val runId: String, val state: String = "PENDING", val error: String? = null)
 
+data class RecentRunRow(val id: String, val checkpoint: String, val hasPhoto: Boolean)
+
+data class SavedRunSync(val cloudOwnerId: String?, val status: String?)
+
 @Dao
 abstract class RunDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun captureWeather(context: RunWeatherContext)
@@ -138,7 +142,8 @@ abstract class RunDao {
     open suspend fun queuePublication(id: String, owner: String?, shared: Boolean? = null, photo: Boolean? = null): RunPublication {
         require((shared == null) != (photo == null))
         val old = preparePublication(id, owner)
-        val next = old.copy(wantShared = shared ?: old.wantShared, wantPhoto = photo ?: old.wantPhoto,
+        val requestedSharing = if (owner == null && shared == false) null else shared ?: old.wantShared
+        val next = old.copy(wantShared = requestedSharing, wantPhoto = photo ?: old.wantPhoto,
             intentId = UUID.randomUUID().toString(), requestJson = null, error = null)
         putPublication(next)
         return next
@@ -168,6 +173,8 @@ abstract class RunDao {
     @Query("SELECT * FROM health_exports") abstract suspend fun healthStatus(): List<HealthExport>
 
     @Query("SELECT * FROM run_photos WHERE runId=:id") abstract suspend fun photo(id: String): RunPhoto?
+    @Query("SELECT EXISTS(SELECT 1 FROM run_photos WHERE runId = :id)")
+    abstract fun hasSavedPhoto(id: String): Flow<Boolean>
     @Upsert abstract suspend fun putPhoto(photo: RunPhoto)
     @Transaction
     open suspend fun keepPhoto(photo: RunPhoto, localOwner: String, cloudOwner: String?, priorRevision: String?): Boolean {
@@ -249,8 +256,15 @@ abstract class RunDao {
     @Query("SELECT * FROM runs WHERE activeSlot = 1 LIMIT 1") abstract suspend fun active(): StoredRun?
     @Query("SELECT * FROM runs WHERE id = :id") abstract suspend fun get(id: String): StoredRun?
     @Query("SELECT * FROM runs ORDER BY updatedUtcMs DESC LIMIT 1") abstract fun latest(): Flow<StoredRun?>
-    @Query("SELECT * FROM runs WHERE state='FINISHED' AND ((:owner IS NOT NULL AND cloudOwnerId=:owner) OR (:owner IS NULL AND cloudOwnerId IS NULL AND ownerId=:local))")
-    abstract fun completedForOwner(owner: String?, local: String): Flow<List<StoredRun>>
+    // Finished checkpoints retain their completion time in updatedUtcMs, including after import/restore.
+    @Query("""
+        SELECT r.id, r.checkpoint, EXISTS(SELECT 1 FROM run_photos p WHERE p.runId = r.id) AS hasPhoto
+        FROM runs r
+        WHERE r.state = 'FINISHED' AND ((:owner IS NOT NULL AND r.cloudOwnerId = :owner)
+            OR (:owner IS NULL AND r.cloudOwnerId IS NULL AND r.ownerId = :local))
+        ORDER BY r.updatedUtcMs DESC, r.id DESC LIMIT 5
+    """)
+    abstract fun recentRuns(owner: String?, local: String): Flow<List<RecentRunRow>>
     @Query("SELECT * FROM runs WHERE cloudOwnerId IS NULL OR cloudOwnerId = :owner ORDER BY updatedUtcMs DESC LIMIT 1")
     abstract suspend fun latestVisible(owner: String?): StoredRun?
     @Query("SELECT * FROM active_intervals WHERE runId = :id ORDER BY number") abstract suspend fun intervals(id: String): List<StoredActiveInterval>
@@ -258,6 +272,12 @@ abstract class RunDao {
     @Query("SELECT * FROM runs WHERE cloudOwnerId IS NULL AND state = 'FINISHED'") abstract suspend fun localCompleted(): List<StoredRun>
     @Query("SELECT COUNT(*) FROM runs WHERE cloudOwnerId IS NULL AND state = 'FINISHED'") abstract fun localCount(): Flow<Int>
     @Query("SELECT * FROM run_sync WHERE runId = :id") abstract suspend fun operation(id: String): SyncOperation?
+    @Query("""
+        SELECT r.cloudOwnerId, s.status FROM runs r
+        LEFT JOIN run_sync s ON s.runId = r.id AND s.ownerId = r.cloudOwnerId AND s.action = 'UPLOAD'
+        WHERE r.id = :id AND r.state = 'FINISHED'
+    """)
+    abstract fun savedRunSync(id: String): Flow<SavedRunSync?>
     @Query("SELECT * FROM run_sync WHERE ownerId = :owner") abstract fun syncStatus(owner: String): Flow<List<SyncOperation>>
     @Query("SELECT * FROM run_sync WHERE ownerId = :owner AND status = 'PENDING' ORDER BY CASE action WHEN 'DELETE' THEN 0 ELSE 1 END, runId")
     abstract suspend fun pending(owner: String): List<SyncOperation>

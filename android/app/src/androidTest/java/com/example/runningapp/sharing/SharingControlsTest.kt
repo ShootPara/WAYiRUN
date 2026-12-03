@@ -31,23 +31,31 @@ import java.io.File
 class SharingControlsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun sharingCommandsAreIndependentOfPhotoAndUnshareRemainsReachableWhileBusy() {
+    @Test fun privateRunRequiresPublicationConfirmationAndUnshareRemainsReachableWhileBusy() {
         val busy = mutableStateOf(false)
+        val row = mutableStateOf(RunPublication("run", "alice", known = true))
         val commands = mutableListOf<Triple<Boolean?, Boolean?, String?>>()
         compose.setContent {
-            MaterialTheme { SharingControls(RunPublication("run", "alice", known = true), null, busy.value) { shared, photo, delivery ->
+            MaterialTheme { SharingControls(row.value, null, busy.value, hasPhoto = true) { shared, photo, delivery ->
                 commands += Triple(shared, photo, delivery)
             } }
         }
         compose.onNodeWithText("Private").assertExists()
-        compose.onNodeWithText("Share run link").performClick()
-        compose.onNodeWithText("Copy run link").performClick()
+        compose.onNodeWithText("Unshare").assertDoesNotExist()
+        compose.onNodeWithText("Copy run link").assertDoesNotExist()
         compose.onNodeWithTag("publication-photo").assertIsOn().performClick()
+        compose.onNodeWithText("Share run link").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(listOf(Triple(null,false,null)), commands) }
+        compose.onNodeWithText("Share run link").performClick()
+        compose.onNodeWithText("Publish run").performClick()
+        compose.runOnIdle { row.value = row.value.copy(shared = true) }
+        compose.onNodeWithText("Copy run link").performClick()
         compose.runOnIdle { busy.value = true }
         compose.onNodeWithText("Share run link").assertIsNotEnabled()
         compose.onNodeWithText("Unshare").assertIsEnabled().performClick()
         compose.runOnIdle {
-            assertEquals(listOf(Triple(true,null,"share"), Triple(true,null,"copy"), Triple(null,false,null), Triple(false,null,null)), commands)
+            assertEquals(listOf(Triple(null,false,null), Triple(true,null,"share"), Triple(true,null,"copy"), Triple(false,null,null)), commands)
         }
     }
 
@@ -68,7 +76,7 @@ class SharingControlsTest {
             CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
                 MaterialTheme(colorScheme = if (dark.value) darkColorScheme() else lightColorScheme()) { Surface {
                     Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
-                        SharingControls(RunPublication("run", "alice", known = true), null, false) { _, _, _ -> }
+                        SharingControls(RunPublication("run", "alice", known = true, shared = true), null, false) { _, _, _ -> }
                     }
                 } }
             }

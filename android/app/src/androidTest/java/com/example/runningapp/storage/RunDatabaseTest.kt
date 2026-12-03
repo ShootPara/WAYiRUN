@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RunDatabaseTest {
-    @Test fun previousRunSelectionIsCompletedAndOwnerScoped() = runBlocking {
+    @Test fun recentRunSelectionIsCompletedAndOwnerScoped() = runBlocking {
         val local = run("local"); local.finish(); save(local)
         val owned = run("owned"); owned.finish()
         repo.save(owned.checkpoint(), "account-one", "UTC", 0, false, cloudOwnerId = "account-one")
@@ -21,9 +21,34 @@ class RunDatabaseTest {
         repo.save(foreign.checkpoint(), "account-two", "UTC", 0, false, cloudOwnerId = "account-two")
         val unfinished = run("unfinished")
         repo.save(unfinished.checkpoint(), "account-one", "UTC", 0, false, cloudOwnerId = "account-one")
-        assertEquals(listOf("owned"), db.runs().completedForOwner("account-one", "test-owner").first().map { it.id })
-        assertEquals(listOf("local"), db.runs().completedForOwner(null, "test-owner").first().map { it.id })
-        assertTrue(db.runs().completedForOwner(null, "other-local-owner").first().isEmpty())
+        assertEquals(listOf("owned"), db.runs().recentRuns("account-one", "test-owner").first().map { it.id })
+        assertEquals(listOf("local"), db.runs().recentRuns(null, "test-owner").first().map { it.id })
+        assertTrue(db.runs().recentRuns(null, "other-local-owner").first().isEmpty())
+    }
+
+    @Test fun recentRunsAreLimitedAndOrderedWithPhotoPresence() = runBlocking {
+        for (index in 0..39) {
+            time += 1000
+            val saved = run("local-$index")
+            saved.finish()
+            save(saved)
+        }
+        db.runs().putPhoto(RunPhoto("local-38", "one", byteArrayOf(1, 2), "{}", false))
+        val rows = db.runs().recentRuns(null, "test-owner").first()
+        assertEquals(listOf("local-39", "local-38", "local-37", "local-36", "local-35"), rows.map { it.id })
+        assertTrue(rows[1].hasPhoto)
+        assertFalse(rows[0].hasPhoto)
+    }
+
+    @Test fun cancelingLocalPublicationClearsIntentBeforeAccountImport() = runBlocking {
+        val saved = run("local-share")
+        saved.finish()
+        save(saved)
+        val dao = db.runs()
+        assertEquals(true, dao.queuePublication("local-share", null, shared = true).wantShared)
+        assertNull(dao.queuePublication("local-share", null, shared = false).wantShared)
+        dao.importLocal("account-one")
+        assertNull(dao.publication("local-share")!!.wantShared)
     }
 
     @Test fun legacyAndDualSelectionsSurviveArchiveWithoutCheckpointRewrites() = runBlocking {

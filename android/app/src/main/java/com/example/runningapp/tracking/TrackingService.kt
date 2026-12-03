@@ -23,7 +23,7 @@ import java.time.ZonedDateTime
 import java.util.UUID
 
 data class TrackingView(
-    val snapshot: RunSnapshot? = null, val interrupted: Boolean = false, val distanceAvailable: Boolean = false,
+    val snapshot: RunSnapshot? = null, val interrupted: Boolean = false, val distanceSource: DistanceSource? = null,
     val ready: Boolean = false, val busy: Boolean = false, val error: String? = null,
     val achievements: List<Achievement> = emptyList(),
 )
@@ -90,7 +90,7 @@ class TrackingService : Service() {
                     controller = lastSaved?.let { RunController.recover(it, clock) }
                     input = controller?.let { TrackingInput(it, clock) }
                     releaseWakeLock()
-                    view.value = TrackingView(controller?.snapshot(), true, false, true, false,
+                    view.value = TrackingView(controller?.snapshot(), true, null, true, false,
                         "Couldn't save this update. Tracking is paused. Free some storage, then try again.")
                 }
             }
@@ -347,8 +347,10 @@ class TrackingService : Service() {
     private fun capabilities() = "${activityAllowed()}:${locationAllowed()}"
 
     private fun publish() {
-        view.value = TrackingView(controller?.snapshot(), interrupted, input?.distanceAvailable == true, true, error = actionError,
-            achievements = if(controller?.snapshot()?.state==RunState.FINISHED) finishAwards.filter { it.runId==controller?.snapshot()?.runId } else emptyList())
+        val snapshot = controller?.snapshot()
+        val source = snapshot?.segments?.lastOrNull()?.takeIf { it.id == snapshot.currentSegmentId }?.source
+        view.value = TrackingView(snapshot, interrupted, source, ready = true, error = actionError,
+            achievements = if (snapshot?.state == RunState.FINISHED) finishAwards.filter { it.runId == snapshot.runId } else emptyList())
     }
 
     private fun clearFinishedRun() {

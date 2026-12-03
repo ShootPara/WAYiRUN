@@ -28,12 +28,15 @@ class RunScreenTest {
         draft.outputStream().use {image.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,it)};image.recycle()
         try {
             compose.setContent { WayirunApp(TrackingView(r.snapshot(),ready=true),{_,_->}) {} }
-            compose.onNodeWithText("Take / choose a run photo").performScrollTo().performClick()
-            compose.waitUntil(15000) {compose.onAllNodesWithText("Keep Photo").fetchSemanticsNodes().isNotEmpty()}
+            compose.onNodeWithText("Add photo").performScrollTo().performClick()
+            compose.waitUntil(15000) {compose.onAllNodesWithText("Keep on this run").fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithText("Make this run public").assertDoesNotExist()
-            compose.onNodeWithText("Keep Photo").performScrollTo().performClick()
-            compose.waitUntil(15000) {compose.onAllNodesWithText("Save photo").fetchSemanticsNodes().isNotEmpty()}
-            compose.onNodeWithText("Share photo").assertExists()
+            compose.onNodeWithText("Keep on this run").performScrollTo().performClick()
+            compose.waitUntil(15000) {compose.onAllNodesWithText("Save a file").fetchSemanticsNodes().isNotEmpty()}
+            compose.onNodeWithText("Photo kept on this phone.").assertExists()
+            compose.onNodeWithText("Share photo…").performScrollTo().performClick()
+            compose.onNodeWithText("Make this run public?").assertExists()
+            compose.onNodeWithText("Cancel").performClick()
             kotlinx.coroutines.runBlocking {val saved=dao.photo(id)!!;assertFalse(saved.public);assertTrue(saved.jpeg.size>100);assertFalse(saved.synced);assertNull(dao.publication(id)?.wantShared)}
             assertFalse(draft.exists())
         } finally {kotlinx.coroutines.runBlocking {dao.discard(id,"photo-ui")};draft.delete()}
@@ -42,11 +45,51 @@ class RunScreenTest {
     @Test fun photoOptionsCanBeSkippedWithoutChangingSavedRun() {
         val r=run();r.start();r.finish()
         compose.setContent { WayirunApp(TrackingView(r.snapshot(),ready=true),{_,_->fail("Skip must not mutate run")}) {} }
-        compose.onNodeWithText("Take / choose a run photo").performScrollTo().performClick()
-        compose.onNodeWithText("Take Photo").assertExists()
-        compose.onNodeWithText("Choose Existing Photo").assertExists()
+        compose.onNodeWithText("Add photo").performScrollTo().performClick()
+        compose.onNodeWithText("Take photo").assertExists()
+        compose.onNodeWithText("Choose existing photo").assertExists()
         compose.onNodeWithText("Skip").performScrollTo().performClick()
         compose.onNodeWithText("Run saved").assertExists()
+    }
+
+    @Test fun activeDistanceSourceUsesSensorStateAndRetainsAlreadyRecordedDistance() {
+        val r = run()
+        r.start()
+        val initial = r.snapshot()
+        val view = mutableStateOf(TrackingView(initial, ready = true))
+        compose.setContent { WayirunApp(view.value, { _, _ -> }) {} }
+        compose.onNodeWithTag("tracking-source").assertTextContains("Time only", substring = true)
+        compose.onNodeWithText("0.00").assertDoesNotExist()
+        compose.runOnIdle { view.value = view.value.copy(distanceSource = DistanceSource.GPS) }
+        compose.onNodeWithTag("tracking-source").assertTextEquals("GPS distance")
+        compose.runOnIdle { view.value = view.value.copy(distanceSource = DistanceSource.STEPS) }
+        compose.onNodeWithTag("tracking-source").assertTextEquals("Step distance")
+        compose.runOnIdle {
+            view.value = view.value.copy(distanceSource = null, snapshot = initial.copy(distanceMeters = 1000.0))
+        }
+        compose.onNodeWithTag("tracking-source").assertTextContains("Time only", substring = true)
+        compose.onNodeWithText("Recorded distance · km").assertExists()
+    }
+
+    @Test fun savedOwnedRunShowsPendingSyncAndReauthenticationIndependentlyFromLocalSave() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dao = com.example.runningapp.storage.RunDatabase.get(context).runs()
+        val id = java.util.UUID.randomUUID().toString()
+        val r = RunController(id, RunSettings(RunMode.INDOOR, RunUnits.MILES, 0, RunGoal.None, null), RunClock { RunTime(0, 0) })
+        r.start()
+        r.finish()
+        kotlinx.coroutines.runBlocking { com.example.runningapp.storage.RunRepository(dao).save(r.checkpoint(), "owner", "UTC", 0, false, cloudOwnerId = "owner") }
+        val session = com.example.runningapp.account.AccountSession("owner", null, null, "fixture-only", Long.MAX_VALUE)
+        val account = mutableStateOf(com.example.runningapp.account.AccountView(session))
+        try {
+            compose.setContent { WayirunApp(TrackingView(r.snapshot(), ready = true), accountView = account.value) {} }
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Saved on this phone · Waiting to sync").fetchSemanticsNodes().isNotEmpty() }
+            compose.runOnIdle { account.value = account.value.copy(session = session.copy(expiresAtMs = 0)) }
+            compose.onNodeWithTag("saved-run-status").assertTextEquals("Saved on this phone · Sign in again to sync")
+            compose.onNodeWithText("Run saved").assertExists()
+        } finally {
+            kotlinx.coroutines.runBlocking { dao.discard(id, "owner") }
+        }
     }
 
     @Test fun multipleAchievementsBrowseAndDismissToSummaryWithoutAudioCancellation() {
@@ -70,28 +113,52 @@ class RunScreenTest {
     private fun run(): RunController = RunController("ui-test",
         RunSettings(RunMode.INDOOR, RunUnits.KILOMETERS, 0, RunGoal.None, null), RunClock { RunTime(0, 0) })
 
-    @Test fun discardRequiresFullSwipeAndCancelPreservesSummary() {
+    @Test fun deletingRequiresConfirmationAndCancelPreservesSummary() {
         val run = run(); run.start(); run.finish()
         val view = mutableStateOf(TrackingView(run.snapshot(), ready = true))
         var deletes = 0
         compose.setContent { WayirunApp(view.value, { action, _ ->
             if (action == TrackingService.DISCARD) { deletes++; view.value = TrackingView(ready = true) }
         }) {} }
-        compose.onNodeWithTag("discard-run").performScrollTo().performClick()
-        compose.onNodeWithText("ARE YOU SURE YOU WANT TO DISCARD THIS RUN??").assertExists()
-        compose.onNodeWithTag("discard-slider").performTouchInput { click() }
-        compose.onNodeWithTag("discard-slider").performTouchInput {
-            swipe(Offset(width * 0.1f, height / 2f), Offset(width * 0.35f, height / 2f), 300)
+        fun openDelete() {
+            compose.onNodeWithText("More").performScrollTo().performClick()
+            compose.onNodeWithTag("discard-run").performClick()
+            compose.onNodeWithText("Delete this run?").assertExists()
         }
-        compose.runOnIdle { assertEquals(0, deletes) }
+        openDelete()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Run saved").assertExists()
-        compose.onNodeWithTag("discard-run").performScrollTo().performClick()
-        compose.onNodeWithTag("discard-slider").performTouchInput {
-            swipe(Offset(width * 0.05f, height / 2f), Offset(width * 0.98f, height / 2f), 600)
-        }
+        compose.runOnIdle { assertEquals(0, deletes) }
+        openDelete()
+        compose.onNodeWithTag("confirm-delete").performClick()
         compose.runOnIdle { assertEquals(1, deletes) }
         compose.onNodeWithTag("start").assertExists()
+    }
+
+    @Test fun finishAndResumeStayReachableAtDoubleFontAndFinishRequiresConfirmation() {
+        val run = run(); run.start(); run.pause()
+        val view = mutableStateOf(TrackingView(run.snapshot(), ready = true))
+        var finishes = 0
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(density, 2f)) {
+                WayirunApp(view.value, { action, _ ->
+                    if (action == TrackingService.FINISH) {
+                        finishes++
+                        view.value = TrackingView(run.finish().snapshot, ready = true)
+                    }
+                }) {}
+            }
+        }
+        compose.onNodeWithTag("resume").assertIsDisplayed()
+        compose.onNodeWithTag("finish-run").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(0, finishes) }
+        compose.onNodeWithTag("finish-run").performClick()
+        compose.onNodeWithTag("confirm-finish").performClick()
+        compose.onNodeWithText("Run saved").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, finishes) }
     }
 
     @Test fun tappingFinishDoesNotFinishButFullSwipeDoes() {
@@ -123,8 +190,8 @@ class RunScreenTest {
             swipe(Offset(width * 0.1f, height / 2f), Offset(width * 0.4f, height / 2f), 300)
         }
         compose.runOnIdle { assertNull(command) }
-        compose.onNodeWithTag("resume").performScrollTo().performClick()
+        compose.onNodeWithTag("resume").assertIsDisplayed().performClick()
         compose.onNodeWithTag("pause").assertExists()
-        compose.onNodeWithText("Distance unavailable").assertExists()
+        compose.onNodeWithTag("tracking-source").assertTextEquals("Time only · Distance unavailable")
     }
 }

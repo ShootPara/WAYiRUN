@@ -72,7 +72,6 @@ internal fun renderPhoto(source: Bitmap, s: RunSnapshot, route: List<RoutePoint>
     if(selectedWeather!=null) {
         val value=selectedWeather.snapshot
         paint.typeface=Typeface.DEFAULT;paint.textAlign=Paint.Align.RIGHT
-        paint.setShadowLayer(max(2f,w/400),0f,1f,Color.BLACK)
         paint.textSize=textSize*1.15f
         val iconWidth = paint.measureText(value.emoji)
         val iconCenterX = w*.94f - iconWidth/2
@@ -82,11 +81,21 @@ internal fun renderPhoto(source: Bitmap, s: RunSnapshot, route: List<RoutePoint>
         c.drawCircle(iconCenterX,iconCenterY,max(iconWidth,paint.descent()-paint.ascent())*.62f,paint)
         paint.color=Color.WHITE
         c.drawText(value.emoji,w*.94f,h*.05f+paint.textSize,paint)
-        paint.setShadowLayer(max(2f,w/400),0f,1f,Color.BLACK)
-        paint.textSize=textSize*.62f
-        c.drawText(String.format(Locale.US,"%.1f °F",value.temperatureF),w*.94f,h*.05f+textSize*2.1f,paint)
-        c.drawText(String.format(Locale.US,"%.1f °C",value.temperatureC),w*.94f,h*.05f+textSize*2.9f,paint)
-        paint.clearShadowLayer();paint.textAlign=Paint.Align.LEFT
+        val fahrenheit = String.format(Locale.US, "%.1f °F", value.temperatureF)
+        val celsius = String.format(Locale.US, "%.1f °C", value.temperatureC)
+        paint.textSize = textSize * .62f
+        val right = w * .94f
+        val firstBaseline = h * .05f + textSize * 2.1f
+        val secondBaseline = h * .05f + textSize * 2.9f
+        val padding = textSize * .20f
+        val left = right - max(paint.measureText(fahrenheit), paint.measureText(celsius))
+        paint.color = Color.argb(220, 0, 0, 0)
+        c.drawRoundRect(left - padding, firstBaseline + paint.ascent() - padding / 2,
+            right + padding, secondBaseline + paint.descent() + padding / 2, padding, padding, paint)
+        paint.color = Color.WHITE
+        c.drawText(fahrenheit, right, firstBaseline, paint)
+        c.drawText(celsius, right, secondBaseline, paint)
+        paint.textAlign = Paint.Align.LEFT
         listOf("Weather: Open-Meteo.com · CC BY 4.0", "creativecommons.org/licenses/by/4.0/ · Rounded estimate + emoji").forEachIndexed { i,line ->
             paint.textSize=creditSize
             if(paint.measureText(line)>w*.9f)paint.textSize*=w*.9f/paint.measureText(line)
@@ -126,7 +135,12 @@ internal fun renderPhoto(source: Bitmap, s: RunSnapshot, route: List<RoutePoint>
 @Composable
 fun RunPhotoButton(s: RunSnapshot) {
     var open by rememberSaveable(s.runId) { mutableStateOf(false) }
-    Button(onClick={open=true},modifier=Modifier.fillMaxWidth()) { Text("Take / choose a run photo") }
+    val context = LocalContext.current
+    val dao = remember { RunDatabase.get(context).runs() }
+    val hasPhoto by remember(s.runId) { dao.hasSavedPhoto(s.runId) }.collectAsState(initial = false)
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (hasPhoto) "View or edit photo" else "Add photo")
+    }
     if(open) key(s.runId) { PhotoDialog(s, close={open=false}) }
 }
 
@@ -169,8 +183,17 @@ internal fun PhotoDialog(s: RunSnapshot, close:()->Unit, daoOverride: RunDao? = 
     var sourceLoading by remember { mutableStateOf(false) }
     val controlsBusy=busy || sourceLoading
     var error by remember { mutableStateOf<String?>(null) }
+    var confirmShare by rememberSaveable { mutableStateOf(false) }
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     val draft=remember(s.runId) { File(File(context.cacheDir,"photos").apply {mkdirs()},"draft-${s.runId}.jpg") }
+    fun cancelDraft() {
+        acceptingWeather = false
+        editorId = UUID.randomUUID().toString()
+        source = null
+        preview = null
+        prepared = null
+        draft.delete()
+    }
     fun done() { photoRunAction(null);acceptingWeather=false;editorId=UUID.randomUUID().toString();draft.delete();cameraPath?.let {File(it).delete()};close() }
     fun load(uri: Uri) {
         editorId=UUID.randomUUID().toString();acceptingWeather=true;weatherJson=null;prepared=null;sourceLoading=true
@@ -195,7 +218,15 @@ internal fun PhotoDialog(s: RunSnapshot, close:()->Unit, daoOverride: RunDao? = 
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(::load) }
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
         val data=kept?.jpeg
-        if(uri!=null && data!=null) scope.launch { try { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(data) } ?: error("Unable to save") };error="Photo saved." } catch(_:Exception) {error="Could not save the photo. Please try again."} }
+        if (uri != null && data != null) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(data) } ?: error("Unable to save")
+                }
+                error = "Photo file saved."
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { error = "Could not save the photo file. Please try again." }
+        }
     }
     LaunchedEffect(s.runId) {
         editorRun=dao.get(s.runId)
@@ -211,7 +242,11 @@ internal fun PhotoDialog(s: RunSnapshot, close:()->Unit, daoOverride: RunDao? = 
             catch(_:Exception) {draft.delete()}
         }
         while(true) {
-            if(photoSessionIdentity(readSession())!=identity || (editorRun!=null && dao.get(s.runId)==null)) {done();return@LaunchedEffect}
+            val refreshedRun = dao.get(s.runId)
+            if(photoSessionIdentity(readSession())!=identity ||
+                (editorRun != null && (refreshedRun == null || refreshedRun.cloudOwnerId != editorRun?.cloudOwnerId))) {
+                done();return@LaunchedEffect
+            }
             val latest=dao.photo(s.runId)
             if(source!=null && latest?.revision!=priorRevision) {done();return@LaunchedEffect}
             kept=latest;kotlinx.coroutines.delay(3000)
@@ -270,18 +305,19 @@ internal fun PhotoDialog(s: RunSnapshot, close:()->Unit, daoOverride: RunDao? = 
             Text("Your run photo",style=MaterialTheme.typography.headlineMedium)
             error?.let { Text(it) }
             if(controlsBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            val visible=preview ?: kept?.jpeg?.let { BitmapFactory.decodeByteArray(it,0,it.size) }
+            val storedPreview = remember(kept?.revision) { kept?.jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+            val visible = preview ?: storedPreview
             visible?.let { Image(it.asImageBitmap(),"Run photo preview",Modifier.fillMaxWidth().heightIn(max=360.dp)) }
             Button(enabled=!controlsBusy,onClick={
                 error = null
                 if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED) cameraOpen = true
                 else cameraPermission.launch(android.Manifest.permission.CAMERA)
-            }) { Text(if(source==null) "Take Photo" else "Retake") }
+            }) { Text(if (source == null && kept == null) "Take photo" else "Retake") }
             OutlinedButton(enabled=!controlsBusy,onClick={
                 try { externalRunAction(s.runId);picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 catch(_:Exception) {externalRunAction(null);error="Could not open the photo picker. Please try again."}
-            }) {Text("Choose Existing Photo")}
+            }) {Text("Choose existing photo")}
             if(source!=null) {
                 listOf("Time","Distance","Pace","Route","Weather").forEachIndexed { i,label ->
                     Row { Checkbox(flags[i] && (i!=4 || weather!=null),onCheckedChange={ value -> flags=flags.mapIndexed { j,v -> if(i==j)value else v } },enabled=!controlsBusy && (i!=3 || route.size>1) && (i!=4 || weather!=null),modifier=Modifier.testTag("photo-overlay-$label"));Text(label,Modifier.padding(top=12.dp)) }
@@ -310,29 +346,68 @@ internal fun PhotoDialog(s: RunSnapshot, close:()->Unit, daoOverride: RunDao? = 
                     } catch(cancel:kotlinx.coroutines.CancellationException) {throw cancel}
                     catch(_:Exception) {acceptingWeather=true;error="Could not keep the photo. Your run is still saved."}
                     finally {busy=false}
-                }}) {Text("Keep Photo")}
-            } else if(kept!=null) {
-                Text(if(kept!!.synced) "Saved on this phone and in your account." else "Saved on this phone. Cloud sync pending.")
-                kept!!.syncError?.let { Text(photoSyncMessage(it),style=MaterialTheme.typography.bodySmall) }
+                }}) { Text("Keep on this run") }
+                TextButton(enabled = !controlsBusy, onClick = ::cancelDraft) { Text("Cancel photo edits") }
+            } else kept?.let { photo ->
+                val owner = editorRun?.cloudOwnerId
+                val session = readSession()
+                val saveStatus = when {
+                    owner == null -> "Photo kept on this phone."
+                    photo.synced -> "Photo kept on this run and synced to your account."
+                    session?.ownerId != owner || session.expired() || photo.syncError == "AUTH" ->
+                        "Kept on this run. Sign in again to sync the photo."
+                    photo.syncError != null -> photoSyncMessage(photo.syncError)
+                    else -> "Kept on this run. Waiting to sync the photo."
+                }
+                Text(saveStatus)
+                OutlinedButton(enabled = !controlsBusy, onClick = {
+                    error = null
+                    try { externalRunAction(s.runId); save.launch("WAYiRUN-${s.runId}.jpg") }
+                    catch (_: Exception) { externalRunAction(null); error = "Could not open photo saving. Please try again." }
+                }) { Text("Save a file") }
+                OutlinedButton(enabled = !controlsBusy, onClick = { confirmShare = true }) { Text("Share photo…") }
+                if (confirmShare) {
+                    com.example.runningapp.sharing.ConfirmRunPublication(
+                        message = "Sharing this image also queues the run for public access. Anyone with the run link can see its time, distance, pace and recorded route, plus the photo if enabled. This request stays queued if you cancel Android’s share sheet.",
+                        confirmLabel = "Publish and share photo",
+                        onCancel = { confirmShare = false },
+                    ) {
+                        confirmShare = false
+                        busy = true
+                        error = null
+                        scope.launch {
+                            try {
+                                val sessionIdentity = photoSessionIdentity(readSession())
+                                val run = requireNotNull(dao.get(s.runId))
+                                check(sessionIdentity == identity && run.cloudOwnerId == owner)
+                                check(dao.photo(s.runId)?.revision == photo.revision)
+                                val file = withContext(Dispatchers.IO) {
+                                    File(File(context.cacheDir, "photos").apply { mkdirs() }, "share-${s.runId}.jpg")
+                                        .apply { writeBytes(photo.jpeg) }
+                                }
+                                if (photoSessionIdentity(readSession()) != sessionIdentity ||
+                                    dao.photo(s.runId)?.revision != photo.revision ||
+                                    !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                                val intent = com.example.runningapp.sharing.queueRunPublication(context, s.runId, shared = true)
+                                if (photoSessionIdentity(readSession()) != sessionIdentity ||
+                                    dao.publication(s.runId)?.intentId != intent.intentId ||
+                                    !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", file)
+                                externalRunAction(s.runId)
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/jpeg"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    clipData = ClipData.newRawUri("Run photo", uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share run photo"))
+                            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                            catch (_: Exception) { externalRunAction(null); error = "Could not share the photo. Check sharing status and try again." }
+                            finally { busy = false }
+                        }
+                    }
+                }
                 com.example.runningapp.sharing.RunSharing(s.runId)
-                Button(onClick={
-                    try { externalRunAction(s.runId);save.launch("WAYiRUN-${s.runId}.jpg") }
-                    catch(_:Exception) {externalRunAction(null);error="Could not open photo saving. Please try again."}
-                }) {Text("Save photo")}
-                OutlinedButton(onClick={scope.launch {
-                    try {
-                        val session = com.example.runningapp.account.SessionStore(context).read()?.token
-                        val intent = com.example.runningapp.sharing.queueRunPublication(context,s.runId,shared=true)
-                        val file=withContext(Dispatchers.IO) {File(File(context.cacheDir,"photos").apply {mkdirs()},"share-${s.runId}.jpg").apply {writeBytes(kept!!.jpeg)}}
-                        if(session != com.example.runningapp.account.SessionStore(context).read()?.token || dao.get(s.runId)==null ||
-                            dao.publication(s.runId)?.intentId != intent.intentId ||
-                            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
-                        val uri=FileProvider.getUriForFile(context,"${context.packageName}.photos",file)
-                        externalRunAction(s.runId)
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {type="image/jpeg";putExtra(Intent.EXTRA_STREAM,uri);clipData=ClipData.newRawUri("Run photo",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)},"Share run photo"))
-                    } catch(cancel:kotlinx.coroutines.CancellationException) {throw cancel}
-                    catch(_:Exception) {externalRunAction(null);error="Could not share the photo. Please try again."}
-                }}) {Text("Share photo")}
             }
             TextButton(enabled=!controlsBusy,onClick=::done) {Text(if(kept==null) "Skip" else "Done")}
         } }

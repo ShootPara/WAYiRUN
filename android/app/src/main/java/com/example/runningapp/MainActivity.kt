@@ -12,9 +12,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.core.net.toUri
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModelProvider
 import com.example.runningapp.account.AccountViewModel
+import com.example.runningapp.domain.RunMode
+import com.example.runningapp.domain.RunSettings
 import com.example.runningapp.domain.RunState
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.example.runningapp.tracking.*
 import com.example.runningapp.ui.WayirunApp
 
@@ -24,20 +29,26 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.PRODUCTION_READY) ViewModelProvider(this)[com.example.runningapp.updates.UpdateModel::class.java] else null
     }
     private val entry by lazy { ViewModelProvider(this)[RunEntryState::class.java] }
-    private var startupPending by mutableStateOf(true)
+    private var pendingStart: RunSettings? = null
     private var requesting = false
     private var settingsError by mutableStateOf<String?>(null)
-    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         requesting = false
-        settingsError = if (missingPermissions().isEmpty()) null else
-            "Some permissions are off. You can enable them in App permissions. Local running is still available."
-        TrackingService.send(this, TrackingService.OPEN)
+        val start = pendingStart
+        pendingStart = null
+        if (start != null) {
+            TrackingService.send(this, TrackingService.START, start)
+        } else {
+            settingsError = if (result.values.all { it }) null else
+                "Some permissions are off. You can enable them in App permissions. Local running is still available."
+            TrackingService.send(this, TrackingService.OPEN)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
-        startupPending = savedInstanceState?.getBoolean("startupPending") ?: true
+        pendingStart = savedInstanceState?.getString("pendingStart")?.let { Json.decodeFromString<RunSettings>(it) }
         requesting = savedInstanceState?.getBoolean("requesting") ?: false
         entry.externalRunId = entry.externalRunId ?: savedInstanceState?.getString("externalRunId")
         entry.photoRunId = entry.photoRunId ?: savedInstanceState?.getString("photoRunId")
@@ -45,7 +56,6 @@ class MainActivity : ComponentActivity() {
         // Keep Android's existing launcher splash. There is no in-app setup overlay.
         setContent {
             val account by accountModel.state.collectAsState()
-            val tracking by TrackingService.view.collectAsState()
             CompositionLocalProvider(
                 com.example.runningapp.photos.LocalExternalRunAction provides { runId -> entry.externalRunId = runId },
                 com.example.runningapp.photos.LocalPhotoRunAction provides { runId -> entry.photoRunId = runId },
@@ -54,17 +64,7 @@ class MainActivity : ComponentActivity() {
                     onSignIn = { accountModel.signIn(this) }, onSignOut = { accountModel.signOut() },
                     onImport = { accountModel.importRuns(it) }, onRetrySync = { accountModel.retrySync() },
                     onAppPermissions = { openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },
-                    settingsError = settingsError) {
-                    TrackingService.send(this, TrackingService.START, it)
-                }
-            }
-            LaunchedEffect(startupPending, tracking.ready) {
-                if (startupPending && tracking.ready) {
-                    startupPending = false
-                    if (tracking.snapshot?.state !in listOf(RunState.COUNTDOWN, RunState.RUNNING, RunState.PAUSED)) {
-                        requestPermissions()
-                    }
-                }
+                    settingsError = settingsError, onStart = ::startRun)
             }
         }
     }
@@ -84,29 +84,45 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("startupPending", startupPending)
+        pendingStart?.let { outState.putString("pendingStart", Json.encodeToString(it)) }
         outState.putBoolean("requesting", requesting)
         outState.putString("externalRunId", entry.externalRunId)
         outState.putString("photoRunId", entry.photoRunId)
         super.onSaveInstanceState(outState)
     }
 
-    private fun missingPermissions(): List<String> = buildList {
-        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+    private fun missingPermissions(settings: RunSettings? = null): List<String> = buildList {
+        if (settings?.mode != RunMode.INDOOR && !granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
-        if (Build.VERSION.SDK_INT >= 29 && !activityAllowed()) add(Manifest.permission.ACTIVITY_RECOGNITION)
+        val sensors = getSystemService(android.hardware.SensorManager::class.java)
+        val usesSteps = settings == null ||
+            (settings.strideLengthMeters != null && sensors.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_COUNTER) != null) ||
+            (settings.autoPauseEnabled && sensors.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_DETECTOR) != null)
+        if (usesSteps && Build.VERSION.SDK_INT >= 29 && !activityAllowed()) add(Manifest.permission.ACTIVITY_RECOGNITION)
         if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) add(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    private fun requestPermissions() {
+    private fun startRun(settings: RunSettings) {
         if (requesting) return
-        val needed = missingPermissions()
-        if (needed.isNotEmpty()) {
-            requesting = true
-            permissions.launch(needed.toTypedArray())
+        val prompts = getSharedPreferences("run-permission-prompts", MODE_PRIVATE)
+        val needed = missingPermissions(settings).filterNot { prompts.getBoolean(it, false) }
+        if (needed.isEmpty()) {
+            TrackingService.send(this, TrackingService.START, settings)
+        } else {
+            pendingStart = settings
+            requestPermissions(needed)
         }
+    }
+
+    private fun requestPermissions(needed: List<String> = missingPermissions()) {
+        if (requesting || needed.isEmpty()) return
+        getSharedPreferences("run-permission-prompts", MODE_PRIVATE).edit {
+            needed.forEach { putBoolean(it, true) }
+        }
+        requesting = true
+        permissions.launch(needed.toTypedArray())
     }
 
     private fun openSettings(intent: Intent): Boolean = try {

@@ -1,6 +1,8 @@
 # 1 WAYiRUN UX remediation and improvement plan
 
-Reviewed December 3, 2026. This is a proposed backlog following the 1.1 photo, coaching and update changes.
+Reviewed December 3, 2026. This historical plan records the 1.1 review and its acceptance criteria. The source contract is in [REQUIREMENTS.md](../../../REQUIREMENTS.md).
+
+The six changes are implemented in the Android and web source. The Android recent list shows up to five runs in completion order and reads only summary fields from their checkpoints. The existing image-share publication agreement remains in effect and now has an explicit confirmation before the chooser. The optional image-only path requires a separate product decision. Physical-phone observation remains open.
 
 ## 1.1 What the runner experiences
 

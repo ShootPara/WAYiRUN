@@ -81,13 +81,12 @@ internal fun RunSetupChoices(
 internal fun RunStatusIndicators(mode: RunMode, online: Boolean, dark: Boolean) {
     val green = if (dark) Color(0xFF82D998) else Color(0xFF176B36)
     val blue = if (dark) Color(0xFF91C7FF) else Color(0xFF175DA8)
-    val red = if (dark) Color(0xFFFFAAA5) else Color(0xFFB3261E)
     Row(Modifier.fillMaxWidth().testTag("run-status"), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(if (mode == RunMode.OUTDOOR) "Outdoor" else "Indoor",
             Modifier.weight(1f).testTag("run-type-status"),
             color = if (mode == RunMode.OUTDOOR) green else blue, fontWeight = FontWeight.SemiBold)
-        Text(if (online) "Online" else "Fallback",
+        Text(if (online) "Online" else "Offline",
             Modifier.weight(1f).testTag("connectivity-status"), textAlign = TextAlign.End,
-            color = if (online) green else red, fontWeight = FontWeight.SemiBold)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
     }
 }

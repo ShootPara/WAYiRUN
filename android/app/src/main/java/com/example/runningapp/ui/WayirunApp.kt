@@ -67,7 +67,7 @@ import com.example.runningapp.BuildConfig
 import com.example.runningapp.account.AccountView
 
 import com.example.runningapp.tracking.*
-import com.example.runningapp.storage.decode
+import com.example.runningapp.storage.RunDatabase
 
 import java.time.Instant
 
@@ -97,10 +97,10 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 
     val preferences = remember { context.getSharedPreferences("local-settings", Context.MODE_PRIVATE) }
 
-    val online by produceState(false, accountView.session) {
+    val online by produceState(false) {
         while (true) {
             val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
-            value = accountView.session?.expired() == false && connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            value = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
                 ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             kotlinx.coroutines.delay(15000)
         }
@@ -119,7 +119,7 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 
     val command = onCommand ?: { action: String, settings: RunSettings? -> TrackingService.send(context, action, settings,
 
-        if (action == TrackingService.DISCARD) view.snapshot?.runId else null) }
+        view.snapshot?.runId) }
 
     val colors = if (dark) darkColorScheme(primary = Color(0xFFB7F36B), secondaryContainer = Color(0xFF2B402C),
 
@@ -147,7 +147,12 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 
                 }
 
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            val snapshot = view.snapshot
+            val active = !showSettings && view.ready && snapshot?.state in listOf(RunState.RUNNING, RunState.PAUSED)
+            val scroll = rememberScrollState()
+            val screenState = if (active) RunState.RUNNING else snapshot?.state
+            LaunchedEffect(showSettings, screenState, snapshot?.runId) { scroll.scrollTo(0) }
+            Column(Modifier.weight(1f).verticalScroll(scroll),
 
                 verticalArrangement = Arrangement.spacedBy(18.dp)) {
 
@@ -204,7 +209,7 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
                             AccountPanel(accountView, !view.busy, onSignIn, onSignOut, showActions = false)
 
                             Setup(view.busy, preferences, dark, onStart, online = online)
-                            PreviousRunButton(accountView, view.busy)
+                            RecentRuns(accountView, view.busy)
                             updateModel?.let { model ->
                                 LaunchedEffect(model) { model.check(automatic = true) }
                                 com.example.runningapp.updates.UpdatePanel(model, inSettings = false, canInstall = !view.busy)
@@ -220,11 +225,11 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 
                         }
 
-                        RunState.RUNNING, RunState.PAUSED -> ActiveRun(view, online, dark) { action -> command(action, s.settings) }
+                        RunState.RUNNING, RunState.PAUSED -> ActiveRun(view) { command(TrackingService.FINISH, null) }
 
                         RunState.FINISHED -> if (view.achievements.isNotEmpty()) {
                             AchievementCelebration(view.achievements) { command(TrackingService.DISMISS_AWARDS, null) }
-                        } else Summary(s, view.busy, view.error, { command(TrackingService.DISCARD, null) }) { command(TrackingService.NEW, null) }
+                        } else Summary(s, accountView, view.busy, view.error, { command(TrackingService.DISCARD, null) }) { command(TrackingService.NEW, null) }
 
                     }
 
@@ -236,6 +241,9 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 
             }
 
+            if (active) ActiveRunControls(view) { action -> command(action, snapshot?.settings) }
+
+
             }
 
         }
@@ -245,23 +253,6 @@ fun WayirunApp(viewOverride: TrackingView? = null, onCommand: ((String, RunSetti
 }
 
 
-
-@Composable
-private fun PreviousRunButton(account: AccountView, busy: Boolean) {
-    val context = LocalContext.current
-    val owner = account.session?.ownerId
-    val local = remember {
-        context.getSharedPreferences("local-settings", Context.MODE_PRIVATE).getString("local-owner", "").orEmpty()
-    }
-    val dao = remember { com.example.runningapp.storage.RunDatabase.get(context).runs() }
-    val runs by remember(owner, local) { dao.completedForOwner(owner, local) }.collectAsState(initial = emptyList())
-    val previous = remember(runs) { runs.maxByOrNull { it.decode().snapshot.startedUtcMs ?: 0L } }
-    previous?.let { run ->
-        OutlinedButton(enabled = !busy && !account.busy, onClick = {
-            TrackingService.send(context, TrackingService.ENTER, runId = run.id)
-        }, modifier = Modifier.fillMaxWidth().testTag("previous-run")) { Text("View previous run") }
-    }
-}
 
 @Composable
 
@@ -275,7 +266,7 @@ private fun Setup(
 
     var mode by rememberSaveable { mutableStateOf(prefs.getString("mode", "OUTDOOR")!!) }
 
-    var units by rememberSaveable { mutableStateOf(prefs.getString("units", "")!!) }
+    var units by rememberSaveable { mutableStateOf(prefs.getString("units", "").takeIf { it in listOf("Miles", "Kilometers") }.orEmpty()) }
 
     var goal by rememberSaveable { mutableStateOf(prefs.getString("goal", "None")!!) }
 
@@ -310,27 +301,20 @@ private fun Setup(
 
     }
 
-    if (goal != "None") OutlinedTextField(target, { target = it; prefs.edit { putString("goal-target", it); putString("goal-target-$goal", it) } }, modifier = Modifier.fillMaxWidth().testTag("goal-target"),
-
-        label = { Text(if (goal == "Time") "Target minutes" else "Target ${units.lowercase().ifEmpty { "distance" }}") },
-
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-
-    val strideValue = stride.toDoubleOrNull()
-
-    val strideValid = stride.isBlank() || (strideValue != null && strideValue.isFinite() && strideValue > 0)
-
+    val strideValue = stride.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
     val targetValue = target.toDoubleOrNull()
-
     val targetValid = goal == "None" || (targetValue != null && targetValue.isFinite() && targetValue > 0 &&
-
         (goal != "Distance" || (targetValue * 1_609.344).isFinite()) &&
-
         (goal != "Time" || targetValue * 60_000 in 1.0..Long.MAX_VALUE.toDouble()))
 
-    if (!strideValid) Text("Enter a positive stride length, or leave it blank.", color = MaterialTheme.colorScheme.error)
-
-    if (units.isEmpty() || !strideValid) Text("Open the gear to finish your run settings.")
+    if (goal != "None") OutlinedTextField(
+        target, { target = it; prefs.edit { putString("goal-target", it); putString("goal-target-$goal", it) } },
+        modifier = Modifier.fillMaxWidth().testTag("goal-target"),
+        label = { Text(if (goal == "Time") "Target minutes" else "Target ${units.lowercase().ifEmpty { "distance" }}") },
+        supportingText = if (targetValid) null else {{ Text(if (target.isBlank()) "Enter a target to start." else "Enter a valid positive target.") }},
+        isError = target.isNotBlank() && !targetValid,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
+    )
 
     var playlistError by remember { mutableStateOf<String?>(null) }
 
@@ -343,6 +327,22 @@ private fun Setup(
     playlistError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
     RunStatusIndicators(RunMode.valueOf(mode), online, dark)
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (units.isEmpty()) {
+            Text("Choose your distance units")
+            Choices(listOf("Miles", "Kilometers"), units) {
+                units = it
+                prefs.edit { putString("units", it) }
+            }
+        }
+        if (mode == "INDOOR" && strideValue == null) {
+            Text("Time only. Set your stride in Run Tracking to measure distance with steps.",
+                style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text("You can still record time if distance tracking is unavailable.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
 
     Button(onClick = {
 
@@ -372,9 +372,9 @@ private fun Setup(
             announcementsEnabled = announcementsEnabled, autoPauseEnabled = autoPauseEnabled,
             announcementSelection = announcementSelection))
 
-    }, enabled = !busy && units.isNotEmpty() && strideValid && targetValid,
+    }, enabled = !busy && units.isNotEmpty() && targetValid,
 
-        modifier = Modifier.fillMaxWidth().height(68.dp).testTag("start")) {
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("start")) {
 
         Text("START RUNNING", fontSize = 21.sp, fontWeight = FontWeight.Bold)
 
@@ -388,14 +388,20 @@ private fun Setup(
 
 private fun Choices(options: List<String>, selected: String, onSelect: (String) -> Unit) {
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-
-        options.forEach { option ->
-
-            FilterChip(selected == option, { onSelect(option) }, label = { Text(option, fontSize = 16.sp) }, modifier = Modifier.weight(1f))
-
+    if (LocalDensity.current.fontScale >= 1.5f) {
+        Column(Modifier.fillMaxWidth()) {
+            options.forEach { option ->
+                FilterChip(selected == option, { onSelect(option) }, label = { Text(option) },
+                    modifier = Modifier.fillMaxWidth().testTag("units-$option"))
+            }
         }
-
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { option ->
+                FilterChip(selected == option, { onSelect(option) }, label = { Text(option) },
+                    modifier = Modifier.weight(1f).testTag("units-$option"))
+            }
+        }
     }
 
 }
@@ -403,61 +409,79 @@ private fun Choices(options: List<String>, selected: String, onSelect: (String) 
 
 
 @Composable
-
-private fun ActiveRun(view: TrackingView, online: Boolean, dark: Boolean, command: (String) -> Unit) {
-
+private fun ActiveRun(view: TrackingView, onFinish: () -> Unit) {
     val s = requireNotNull(view.snapshot)
-
-    RunStatusIndicators(s.settings.mode, online, dark)
-
     val paused = s.state == RunState.PAUSED
-
     Text(if (s.pauseReason == PauseReason.AUTOMATIC) "Auto-paused" else if (paused) "Paused" else "Keep moving",
         style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
 
-    if (view.interrupted) Text("Tracking was interrupted. Your saved progress is here. Resume or finish when you're ready.", style = MaterialTheme.typography.bodyLarge)
+    if (view.interrupted) Text("Tracking was interrupted. Your saved progress is here. Resume or finish when you're ready.",
+        style = MaterialTheme.typography.bodyLarge)
 
+    val tracking = when {
+        paused -> "Tracking paused"
+        view.distanceSource == DistanceSource.GPS -> "GPS distance"
+        view.distanceSource == DistanceSource.STEPS -> "Step distance"
+        else -> "Time only · Distance unavailable"
+    }
+    Text(tracking, Modifier.testTag("tracking-source"), style = MaterialTheme.typography.titleMedium)
+    if (!paused && view.distanceSource == null) {
+        val context = LocalContext.current
+        val reason = when {
+            s.settings.mode == RunMode.OUTDOOR && context.locationAllowed() -> "Waiting for a usable GPS fix."
+            s.settings.mode == RunMode.OUTDOOR -> "Precise location is off or GPS is unavailable."
+            s.settings.strideLengthMeters == null -> "Step distance needs a stride length."
+            !context.activityAllowed() -> "Physical activity permission is off."
+            else -> "Step distance is unavailable."
+        }
+        Text(reason, style = MaterialTheme.typography.bodySmall)
+    }
     Metric("Active time", time(s.activeDurationMs), true)
-
-    Metric("Distance · ${unitLabel(s.settings.units)}", number(s.distanceMeters / s.settings.units.metersPerUnit))
-
-    if (!paused && !view.distanceAvailable) Text("Distance unavailable", style = MaterialTheme.typography.titleMedium)
-
+    val distanceText = when {
+        s.distanceMeters > 0 || view.distanceSource != null || (paused && s.segments.isNotEmpty()) -> number(s.distanceMeters / s.settings.units.metersPerUnit)
+        else -> "—"
+    }
+    val distanceLabel = if (s.distanceMeters > 0 && !paused && view.distanceSource == null) "Recorded distance" else "Distance"
+    Metric("$distanceLabel · ${unitLabel(s.settings.units)}", distanceText)
     Metric("Average pace · /${unitLabel(s.settings.units)}", pace(s.averagePaceMsPerUnit))
-
     if (s.goalReached) Text("Goal reached · Keep going", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-
-    if (s.splits.isNotEmpty()) {
-
-        val last = s.splits.last()
-
-        Text("Split ${last.number} · ${time(last.durationMs)}", style = MaterialTheme.typography.titleLarge)
-
-    }
-
-    Button(onClick = { command(if (paused) TrackingService.RESUME else TrackingService.PAUSE) }, enabled = !view.busy,
-
-        modifier = Modifier.fillMaxWidth().height(72.dp).testTag(if (paused) "resume" else "pause")) {
-
-        Text(if (paused) "RESUME" else "PAUSE", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-
-    }
-
-    if (s.pauseReason == PauseReason.AUTOMATIC) {
-        TextButton(onClick = { command(TrackingService.PAUSE) }, enabled = !view.busy,
-            modifier = Modifier.testTag("keep-paused")) { Text("Keep paused") }
-    }
-    if (paused) {
-        FinishSwipe(!view.busy) { command(TrackingService.FINISH) }
-    }
-
+    s.splits.lastOrNull()?.let { Text("Split ${it.number} · ${time(it.durationMs)}", style = MaterialTheme.typography.titleLarge) }
+    if (paused) FinishSwipe(!view.busy, onFinish)
 }
 
-
+@Composable
+private fun ActiveRunControls(view: TrackingView, command: (String) -> Unit) {
+    val run = requireNotNull(view.snapshot)
+    val paused = run.state == RunState.PAUSED
+    var confirm by rememberSaveable(run.runId) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Button(onClick = { command(if (paused) TrackingService.RESUME else TrackingService.PAUSE) },
+            enabled = !view.busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(if (paused) "resume" else "pause")) {
+            Text(if (paused) "Resume" else "Pause", style = MaterialTheme.typography.titleLarge)
+        }
+        if (run.pauseReason == PauseReason.AUTOMATIC) {
+            TextButton(onClick = { command(TrackingService.PAUSE) }, enabled = !view.busy,
+                modifier = Modifier.fillMaxWidth().testTag("keep-paused")) { Text("Keep paused") }
+        }
+        OutlinedButton(onClick = { confirm = true }, enabled = !view.busy,
+            modifier = Modifier.fillMaxWidth().testTag("finish-run")) { Text("Finish…") }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Finish this run?") },
+        text = { Text("Tracking will stop and your run will be saved.") },
+        confirmButton = {
+            TextButton(onClick = { confirm = false; command(TrackingService.FINISH) }, enabled = !view.busy,
+                modifier = Modifier.testTag("confirm-finish")) { Text("Finish run") }
+        },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+    )
+}
 
 @Composable
 
-private fun FinishSwipe(enabled: Boolean, label: String = "Swipe to finish", tag: String = "finish-slider", onFinish: () -> Unit) {
+private fun FinishSwipe(enabled: Boolean, onFinish: () -> Unit) {
 
     var width by remember { mutableIntStateOf(0) }
 
@@ -469,7 +493,7 @@ private fun FinishSwipe(enabled: Boolean, label: String = "Swipe to finish", tag
 
     val latestFinish by rememberUpdatedState(onFinish)
 
-    Box(Modifier.fillMaxWidth().height(68.dp).testTag(tag)
+    Box(Modifier.fillMaxWidth().heightIn(min = 68.dp).testTag("finish-slider")
 
         .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(34.dp)).onSizeChanged { width = it.width }
 
@@ -489,7 +513,7 @@ private fun FinishSwipe(enabled: Boolean, label: String = "Swipe to finish", tag
 
         }, contentAlignment = Alignment.Center) {
 
-        Text(label, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        Text("Swipe to finish", Modifier.padding(horizontal = 68.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSecondaryContainer)
 
         Surface(Modifier.align(Alignment.CenterStart).offset { IntOffset(drag.roundToInt(), 0) }.padding(4.dp).size(60.dp),
 
@@ -506,70 +530,87 @@ private fun FinishSwipe(enabled: Boolean, label: String = "Swipe to finish", tag
 
 
 @Composable
-
-private fun Summary(s: RunSnapshot, busy: Boolean, error: String?, onDiscard: () -> Unit, onNew: () -> Unit) {
-
+private fun Summary(s: RunSnapshot, account: AccountView, busy: Boolean, error: String?, onDiscard: () -> Unit, onNew: () -> Unit) {
     var confirmDiscard by rememberSaveable(s.runId) { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var showSplits by rememberSaveable(s.runId) { mutableStateOf(false) }
+    if (confirmDiscard) AlertDialog(
+        onDismissRequest = { if (!busy) confirmDiscard = false },
+        title = { Text("Delete this run?") },
+        text = { Text(error ?: "This permanently deletes the run and its photo. Any shared link will be revoked when deletion syncs.") },
+        confirmButton = {
+            TextButton(onClick = onDiscard, enabled = !busy, modifier = Modifier.testTag("confirm-delete")) {
+                Text("Delete run", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmDiscard = false }, enabled = !busy) { Text("Cancel") } },
+    )
 
-    if (confirmDiscard) {
-
-        AlertDialog(onDismissRequest = { if (!busy) confirmDiscard = false },
-
-            title = { Text("ARE YOU SURE YOU WANT TO DISCARD THIS RUN??") },
-
-            text = { Text(error ?: "This deletes the run from this phone. Any cloud copy is removed when signed in and connected. Achievements and records are recalculated.") },
-
-            confirmButton = {
-
-                FinishSwipe(!busy, "Slide to delete", "discard-slider") { onDiscard() }
-
-            },
-
-            dismissButton = {
-
-                TextButton(onClick = { confirmDiscard = false }, enabled = !busy) { Text("Cancel") }
-
-            })
-
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Run saved", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Box {
+            TextButton(onClick = { menu = true }, enabled = !busy) { Text("More") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Delete run") }, onClick = { menu = false; confirmDiscard = true },
+                    modifier = Modifier.testTag("discard-run"))
+            }
+        }
     }
+    s.startedUtcMs?.let { Text(runDate(it), style = MaterialTheme.typography.bodySmall) }
+
+    SavedRunStatus(s.runId, account)
+    val measured = s.segments.isNotEmpty() || s.distanceMeters > 0
+    Text("Active time  ${time(s.activeDurationMs)}", style = MaterialTheme.typography.titleLarge)
+    Text("Distance  ${if (measured) "${number(s.distanceMeters / s.settings.units.metersPerUnit)} ${unitLabel(s.settings.units)}" else "—"}",
+        style = MaterialTheme.typography.titleLarge)
+    Text("Average pace  ${s.averagePaceMsPerUnit?.let { "${pace(it)}/${unitLabel(s.settings.units)}" } ?: "—"}",
+        style = MaterialTheme.typography.titleLarge)
 
     com.example.runningapp.photos.RunPhotoButton(s)
-
-    Text("Run saved", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-
-    s.startedUtcMs?.let { Text(DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it))) }
-
-    Text("${if (s.settings.mode == RunMode.INDOOR) "Indoor" else "Outdoor"} · Saved on this phone")
-
-    Metric("Active time", time(s.activeDurationMs), true)
-
-    Metric("Distance · ${unitLabel(s.settings.units)}", number(s.distanceMeters / s.settings.units.metersPerUnit))
-
-    Metric("Average pace · /${unitLabel(s.settings.units)}", pace(s.averagePaceMsPerUnit))
-
-    if (s.splits.isNotEmpty() || s.partialSplit() != null) Text("Splits", style = MaterialTheme.typography.titleLarge)
-
-    s.splits.forEach { Text("${it.number} ${unitLabel(s.settings.units)}   ·   ${time(it.durationMs)}", fontSize = 20.sp) }
-
-    s.partialSplit()?.let {
-
-        Text("Partial · ${number(it.distanceMeters / s.settings.units.metersPerUnit)} ${unitLabel(s.settings.units)}", fontSize = 20.sp)
-
-        Text("${time(it.durationMs)} · ${pace(it.paceMsPerUnit)}/${unitLabel(s.settings.units)}", fontSize = 18.sp)
-
-    }
+    Button(onClick = onNew, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("new-run")) { Text("Done") }
 
     com.example.runningapp.sharing.RunSharing(s.runId)
 
-    OutlinedButton(onClick = { confirmDiscard = true }, enabled = !busy,
-
-        modifier = Modifier.fillMaxWidth().testTag("discard-run")) { Text("Discard run") }
-
-    Button(onClick = onNew, enabled = !busy, modifier = Modifier.fillMaxWidth().height(64.dp).testTag("new-run")) { Text("NEW RUN", fontSize = 21.sp) }
-
+    val partial = s.partialSplit()
+    if (s.splits.isNotEmpty() || partial != null) {
+        TextButton(onClick = { showSplits = !showSplits }) { Text(if (showSplits) "Hide splits" else "Show splits") }
+        if (showSplits) {
+            s.splits.forEach { Text("${it.number} ${unitLabel(s.settings.units)}   ·   ${time(it.durationMs)}", fontSize = 20.sp) }
+            partial?.let {
+                Text("Partial · ${number(it.distanceMeters / s.settings.units.metersPerUnit)} ${unitLabel(s.settings.units)}", fontSize = 20.sp)
+                Text("${time(it.durationMs)} · ${pace(it.paceMsPerUnit)}/${unitLabel(s.settings.units)}", fontSize = 18.sp)
+            }
+        }
+    }
 }
 
+@Composable
+private fun SavedRunStatus(runId: String, account: AccountView) {
+    val context = LocalContext.current
+    val dao = remember { RunDatabase.get(context).runs() }
+    val status by remember(runId) { dao.savedRunSync(runId) }.collectAsState(initial = null)
+    val session = account.session
+    val signedIn by produceState(session?.expired() == false, session) {
+        value = session?.expired() == false
+        if (value && session != null) {
+            kotlinx.coroutines.delay((session.expiresAtMs - System.currentTimeMillis()).coerceAtLeast(0))
+            value = false
+        }
+    }
+    val label = when {
+        status?.cloudOwnerId == null -> "Saved on this phone"
+        status?.cloudOwnerId != session?.ownerId -> "Saved on this phone"
+        status?.status == "SYNCED" -> "Saved on this phone and in your account"
+        !signedIn || status?.status == "AUTH" -> "Saved on this phone · Sign in again to sync"
+        status?.status == "PENDING" -> "Saved on this phone · Waiting to sync"
+        status?.status == "BLOCKED" -> "Saved on this phone · Sync needs attention"
+        else -> "Saved on this phone"
+    }
+    Text(label, Modifier.testTag("saved-run-status"), style = MaterialTheme.typography.bodyMedium)
+}
 
+internal fun runDate(ms: Long) =
+    DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))
 
 @Composable
 
@@ -585,13 +626,13 @@ private fun Metric(label: String, value: String, large: Boolean = false) {
 
 }
 
-private fun unitLabel(units: RunUnits) = if (units == RunUnits.MILES) "mi" else "km"
+internal fun unitLabel(units: RunUnits) = if (units == RunUnits.MILES) "mi" else "km"
 
-private fun number(value: Double) = String.format(Locale.getDefault(), "%.2f", value)
+internal fun number(value: Double) = String.format(Locale.getDefault(), "%.2f", value)
 
 private fun pace(value: Double?) = value?.takeIf { it.isFinite() && it >= 0 }?.let { time(it.toLong()) } ?: "—"
 
-private fun time(ms: Long): String {
+internal fun time(ms: Long): String {
 
     val seconds = ms / 1_000
 

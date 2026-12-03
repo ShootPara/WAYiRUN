@@ -13,3 +13,12 @@
 #run-photo { display:block; max-width:100%; max-height:75vh; margin:1rem 0; }
 #run-photo[hidden] { display:none; }
 #publication-panel{margin:24px 0;padding-top:16px;border-top:1px solid var(--line)}#publication-panel .actions{display:flex;gap:12px;flex-wrap:wrap}#publication-state{min-height:1.5em}.photo-visibility{display:flex;align-items:center;gap:10px;margin:18px 0}#public-run{overflow-wrap:anywhere}#photo[hidden]{display:none}
+
+#history-title{margin-bottom:12px}
+#history-table td button{min-height:44px;padding:8px 13px;background:var(--accent);border:1px solid #8caf55;text-decoration:none}
+#history .totals{margin:28px 0 16px}
+.history-tools{justify-content:flex-start}
+@media(max-width:650px){
+  #history .history-extra{display:none}
+  #history-table th,#history-table td{padding:10px 6px}
+}

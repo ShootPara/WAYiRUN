@@ -72,6 +72,39 @@ class NewRunControlsTest {
         }
     }
 
+    @Test fun firstRunUnitsAreInlineAndPersistWithoutOpeningSettings() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("local-settings", Context.MODE_PRIVATE)
+        val keys = listOf("units", "goal", "mode", "stride-entry", "stride-unit")
+        val before = keys.associateWith { prefs.getString(it, null) }
+        var started: RunSettings? = null
+        val visible = mutableStateOf(true)
+        try {
+            prefs.edit().remove("units").putString("goal", "None").putString("mode", "INDOOR")
+                .putString("stride-entry", "").commit()
+            compose.setContent {
+                if (visible.value) WayirunApp(viewOverride = TrackingView(ready = true)) { started = it }
+            }
+            compose.onNodeWithTag("start").assertIsNotEnabled()
+            compose.onNodeWithTag("units-Kilometers").performScrollTo().performClick()
+            compose.onNodeWithTag("start").performScrollTo().performClick()
+            compose.runOnIdle {
+                assertEquals(RunMode.INDOOR, started?.mode)
+                assertEquals(RunUnits.KILOMETERS, started?.units)
+                assertNull(started?.strideLengthMeters)
+                visible.value = false
+            }
+            compose.waitForIdle()
+            compose.runOnIdle { visible.value = true }
+            compose.onNodeWithTag("units-Kilometers").assertDoesNotExist()
+            compose.onNodeWithTag("start").assertIsEnabled()
+        } finally {
+            prefs.edit().apply {
+                before.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
+            }.commit()
+        }
+    }
+
     @Test fun narrowLayoutKeepsEveryChoiceSquareReadableAndSelectableAtLargeText() {
         val scale = mutableStateOf(1f)
         val chosen = mutableStateOf("None")
@@ -129,11 +162,11 @@ class NewRunControlsTest {
             for (inside in listOf(false, true)) {
                 compose.runOnIdle { dark.value = night; indoor.value = inside; online.value = !inside }
                 val type = compose.onNodeWithTag("run-type-status").assertTextEquals(if (inside) "Indoor" else "Outdoor")
-                val network = compose.onNodeWithTag("connectivity-status").assertTextEquals(if (inside) "Fallback" else "Online")
+                val network = compose.onNodeWithTag("connectivity-status").assertTextEquals(if (inside) "Offline" else "Online")
                 assertTrue(type.fetchSemanticsNode().boundsInRoot.right < network.fetchSemanticsNode().boundsInRoot.left)
                 val green = if (night) Color(0xFF82D998) else Color(0xFF176B36)
                 assertTextColor(type, if (!inside) green else if (night) Color(0xFF91C7FF) else Color(0xFF175DA8))
-                assertTextColor(network, if (!inside) green else if (night) Color(0xFFFFAAA5) else Color(0xFFB3261E))
+                assertTextColor(network, (if (night) darkColorScheme() else lightColorScheme()).onSurfaceVariant)
                 saveScreenshot("status-$night-$inside", "run-status")
             }
         }

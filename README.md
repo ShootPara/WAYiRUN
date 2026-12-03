@@ -60,7 +60,7 @@ Release signing and deployment require owner-controlled configuration that is in
 | `ARCHITECTURE.md` | Android, Worker and browser architecture |
 | `DATA_MODEL.md` | Persistence, synchronization and data ownership |
 | `OPEN_WORK.md` | Unresolved verification and post-1.0 deferrals |
-| [UX remediation and improvement plan](docs/UX_REMEDIATION_PLAN.md) | Priorities, evidence and acceptance checks across the running experience |
+| [UX remediation and improvement plan](docs/history/stabilization/UX_REMEDIATION_PLAN.md) | Original review, completed scope and physical-phone acceptance checks |
 | `TEST_PLAN.md` | Current verification strategy |
 | `CHANGELOG.md` | Release-level change history |
 | `docs/DEVELOPMENT.md` | Developer setup and repository workflow |

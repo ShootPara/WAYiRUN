@@ -9,8 +9,8 @@ import org.junit.Test
 class ReleaseConfigurationTest {
     @Test fun structuralReleaseUsesOnlyProductionIdentityAndOrigin() {
         assertEquals("com.unopenedparachute.wayirun", BuildConfig.APPLICATION_ID)
-        assertEquals(2, BuildConfig.VERSION_CODE)
-        assertEquals("1.1.0", BuildConfig.VERSION_NAME)
+        assertEquals(3, BuildConfig.VERSION_CODE)
+        assertEquals("1.2.0", BuildConfig.VERSION_NAME)
         assertFalse(BuildConfig.DEBUG)
         assertEquals("production", BuildConfig.APP_ENVIRONMENT)
         assertEquals("https://wayirun.slopcopy.com", BuildConfig.API_ORIGIN)

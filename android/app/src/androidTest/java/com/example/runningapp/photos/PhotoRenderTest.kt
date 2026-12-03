@@ -55,6 +55,26 @@ class PhotoRenderTest {
         bitmap.recycle();source.recycle()
     }
 
+    @Test fun exportedTemperaturesHaveContrastOnPaleGreenAndDarkPhotos() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val run = RunController("weather-contrast", RunSettings(RunMode.INDOOR, RunUnits.MILES, 0, RunGoal.None, null),
+            RunClock { RunTime(0, 0) })
+        run.start()
+        run.finish()
+        for ((name, background) in listOf("pale" to Color.WHITE, "foliage" to Color.rgb(80, 145, 72), "night" to Color.BLACK)) {
+            val source = Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888).apply { eraseColor(background) }
+            val bytes = renderPhoto(source, run.snapshot(), emptyList(), listOf(true, true, true, false, true),
+                PhotoWeather.parse(weatherFixture()))
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val region = (640..760).flatMap { x -> (123..154).map { y -> bitmap.getPixel(x, y) } }
+            assertTrue("$name has a dark temperature panel", region.count { Color.red(it) < 60 && Color.green(it) < 60 } > 800)
+            assertTrue("$name has white temperature glyphs", region.count { Color.red(it) > 210 && Color.green(it) > 210 } > 80)
+            File(context.getExternalFilesDir(null), "weather-contrast-$name.jpg").writeBytes(bytes)
+            bitmap.recycle()
+            source.recycle()
+        }
+    }
+
     @Test fun wideRouteMovesIntoStatsPanelWithoutChangingHorizontalPositionOrScale() {
         val context=ApplicationProvider.getApplicationContext<Context>()
         val directory=File(context.getExternalFilesDir(null),"route-position").apply {mkdirs()}

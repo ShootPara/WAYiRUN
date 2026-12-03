@@ -33,7 +33,7 @@ The owner-provided image showed a nearly black route with a small remaining gree
 
 ### 1.1.4 Version 1.1 phone checks
 
-Verify selfie capture in portrait and landscape, inspect the bright green route on a fresh render, and confirm the Android install/update prompt on the owner’s phone. Follow the proposed usability work in the [UX remediation and improvement plan](docs/UX_REMEDIATION_PLAN.md).
+Verify selfie capture in portrait and landscape, inspect the bright green route on a fresh render, and confirm the Android install/update prompt on the owner’s phone. Repeat first-run setup, Finish and private photo keeping, and recent-run lookup on a physical phone. Observe one-handed use outdoors and complete Finish with TalkBack. [UX remediation acceptance checks](docs/history/stabilization/UX_REMEDIATION_PLAN.md)
 
 ## 1.2 Deferred product work
 

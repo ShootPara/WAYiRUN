@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -37,7 +38,7 @@ internal fun publicationStatus(value: RunPublication?): String = when {
     value.wantShared == false -> "Unshare pending confirmation"
     value.ownerId == null && value.wantShared == true -> "Share pending. Add this run to your account in settings."
     value.wantShared == true -> "Share pending sync"
-    value.wantPhoto != null -> "Photo display change pending sync"
+    value.wantPhoto != null && value.ownerId != null -> "Photo display change pending sync"
     value.error == "CONFLICT" -> "Sharing changed elsewhere. Review and try again."
     !value.known && value.ownerId != null -> "Sharing status awaiting sync"
     value.shared -> "Shared"
@@ -79,6 +80,7 @@ private fun RunSharingContent(id: String) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val external = LocalExternalRunAction.current
     val state by remember(id) { dao.publicationFlow(id) }.collectAsState(initial = null)
+    val hasPhoto by remember(id) { dao.hasSavedPhoto(id) }.collectAsState(initial = false)
     var accessible by remember(id) { mutableStateOf(false) }
     var message by remember(id) { mutableStateOf<String?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -141,22 +143,49 @@ private fun RunSharingContent(id: String) {
             } finally { if (ticket == request) busy = false }
         }
     }
-    if (accessible) SharingControls(state, message, busy) { shared, photo, delivery -> change(shared, photo, delivery) }
+    if (accessible) SharingControls(state, message, busy, hasPhoto) { shared, photo, delivery -> change(shared, photo, delivery) }
 }
 
 @Composable
-internal fun SharingControls(state: RunPublication?, message: String?, busy: Boolean,
+internal fun SharingControls(state: RunPublication?, message: String?, busy: Boolean, hasPhoto: Boolean = false,
     change: (Boolean?, Boolean?, String?) -> Unit) {
+    var confirmDelivery by rememberSaveable { mutableStateOf<String?>(null) }
+    val shared = state?.known == true && state.shared && state.wantShared == null
+    val canUnshare = state?.shared == true || state?.wantShared == true
     Column(Modifier.fillMaxWidth().testTag("run-sharing"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Sharing", style = MaterialTheme.typography.titleMedium)
         Text(message ?: publicationStatus(state), Modifier.testTag("publication-status"))
-        OutlinedButton(enabled = !busy, onClick = { change(true, null, "share") }) { Text("Share run link") }
-        OutlinedButton(enabled = !busy, onClick = { change(true, null, "copy") }) { Text("Copy run link") }
-        OutlinedButton(onClick = { change(false, null, null) }) { Text("Unshare") }
-        Row {
-            Checkbox(checked = state?.wantPhoto ?: state?.photoVisible ?: true, enabled = !busy,
+        OutlinedButton(enabled = state != null && !busy, onClick = {
+            if (shared) change(true, null, "share") else confirmDelivery = "share"
+        }) { Text("Share run link") }
+        if (shared) OutlinedButton(enabled = !busy, onClick = { change(true, null, "copy") }) { Text("Copy run link") }
+        if (canUnshare && state?.wantShared != false) {
+            OutlinedButton(onClick = { change(false, null, null) }) { Text(if (shared || state?.shared == true) "Unshare" else "Cancel publication") }
+        }
+        if (canUnshare || hasPhoto) Row {
+            Checkbox(checked = state?.wantPhoto ?: state?.photoVisible ?: true, enabled = !busy && state != null,
                 onCheckedChange = { change(null, it, null) }, modifier = Modifier.testTag("publication-photo"))
             Text("Display photo with shared run", Modifier.weight(1f).padding(top = 12.dp))
         }
     }
+    if (confirmDelivery != null) ConfirmRunPublication(
+        message = "Anyone with the link can see this run’s time, distance, pace and recorded route, plus its photo if enabled. The request stays queued if you cancel Android’s share sheet. The link is available after publication is confirmed.",
+        confirmLabel = "Publish run",
+        onCancel = { confirmDelivery = null },
+    ) {
+        val delivery = confirmDelivery
+        confirmDelivery = null
+        if (delivery != null && !busy) change(true, null, delivery)
+    }
+}
+
+@Composable
+internal fun ConfirmRunPublication(message: String, confirmLabel: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Make this run public?") },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
 }
